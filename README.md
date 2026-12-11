@@ -90,7 +90,7 @@ reduced-motion support · optimistic sending with offline detection and retry.
 ## Self-hosting
 
 ```bash
-git clone <your-fork-url> speedy && cd speedy
+git clone https://github.com/pandasuryanarayan/Speedy && cd Speedy
 sudo ./install.sh          # Docker: generates secrets, builds, starts
 ```
 
@@ -249,7 +249,7 @@ button.
 ## Getting started
 
 ```bash
-git clone <your-fork-url> speedy && cd speedy
+git clone https://github.com/pandasuryanarayan/Speedy && cd Speedy
 npm install
 cp .env.example .env       # optional in development — secrets are generated for you
 npm run seed               # optional demo data
