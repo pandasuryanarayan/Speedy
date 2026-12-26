@@ -18,7 +18,7 @@ export async function seed({ quiet = false } = {}) {
     return { skipped: true };
   }
 
-  // Create two demo apps ("App A" hosted, "App B" BYOA-capable) to demonstrate UPI-style cross-app chat.
+  // Create two demo apps ("App A" hosted, "App B" BYOA-capable) to demonstrate cross-provider messaging.
   const appA = await providers.createProvider({
     slug: 'appa',
     name: 'App A Chat',
@@ -85,12 +85,12 @@ export async function seed({ quiet = false } = {}) {
   await messages.sendMessage(ids.bob, {
     chatId: crossChat.id,
     type: 'text',
-    body: 'Works seamlessly — just like UPI across apps!',
+    body: 'Works seamlessly across independent apps over one rail!',
   });
 
   // Cross-provider group chat
   const group = await chats.createGroupChat(ids.surya, {
-    title: 'Speedy UPI Rail Launch',
+    title: 'Speedy Core Rail Launch',
     memberIds: [ids.alice, ids.bob, ids.carol],
   });
   await messages.sendMessage(ids.surya, { chatId: group.id, type: 'text', body: 'Welcome everyone across default, App A, and App B.' });

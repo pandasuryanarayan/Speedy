@@ -1,8 +1,8 @@
-# Speedy 2.0 — Core Chat Rail ("UPI-for-Chat")
+# Speedy 2.0 — Interoperable Core Chat Rail
 
 **An Admin-controlled, multi-provider, interoperable real-time messaging rail.**
 
-Just as GPay and PhonePe share the same **UPI / NPCI** rail while keeping their own UIs, **Speedy 2.0** lets independent chat apps (`appa.chat`, `appb.chat`, …) plug in with custom UIs, SDKs, or server webhooks while **your central Admin** retains 100% control over connections, routing, quotas, kill-switches, and compliance.
+**Speedy 2.0** lets independent chat apps (`appa.chat`, `appb.chat`, …) plug in with custom UIs, SDKs, or server webhooks on top of one shared core rail while **your central Admin** retains 100% control over connections, routing, quotas, kill-switches, and compliance.
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
 
 | Document | What You'll Learn |
 | --- | --- |
-| **[Architecture & Diagrams](docs/ARCHITECTURE.md)** | System topology, UPI cross-app switch, Hosted vs BYOA auth, dual-control break-glass, ER diagram, folder map |
+| **[Architecture & Diagrams](docs/ARCHITECTURE.md)** | System topology, cross-app switch routing, Hosted vs BYOA auth, dual-control break-glass, ER diagram, folder map |
 | **[Complete API Reference](docs/API.md)** | Every `/v1` REST endpoint, WebSocket event, and HMAC webhook signature contract |
 | **[4-Layer RBAC & Access Levels](docs/RBAC.md)** | `master_admin`, `super_admin`, `compliance_officer`, `platform_support`, provider roles, bots, and channel subscribers |
 | **[Chain of Custody & Legal Evidence](docs/CHAIN_OF_CUSTODY.md)** | SHA-256 hash chaining, immutable `message_history`, Ed25519 signed bundles, WORM archival, Section 63 BSA readiness |

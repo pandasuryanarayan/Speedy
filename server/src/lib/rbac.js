@@ -1,7 +1,7 @@
 /**
  * 4-layer Role-Based Access Control (RBAC) for Speedy 2.0.
  *
- * Layer 1 — Platform ("NPCI"): master_admin, super_admin, compliance_officer, platform_support
+ * Layer 1 — Platform: master_admin, super_admin, compliance_officer, platform_support
  * Layer 2 — Provider (Tenant): provider_owner, provider_dev, provider_moderator (in provider_members)
  * Layer 3 — End-user: user, bot, guest (in users.user_type)
  * Layer 4 — Chat / Room: owner, admin, member, subscriber (in chat_members.role)

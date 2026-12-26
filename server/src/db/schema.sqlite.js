@@ -3,7 +3,7 @@ import { DEFAULT_PROVIDER_DOMAIN, DEFAULT_PROVIDER_ID, DEFAULT_PROVIDER_SLUG } f
 /**
  * SQLite schema versioned with PRAGMA user_version.
  * Migrations 1-6 match Speedy 1.x so existing deployments upgrade seamlessly.
- * Migrations 7-10 transform Speedy into the multi-provider UPI-for-Chat rail.
+ * Migrations 7-10 transform Speedy into the multi-provider interoperable messaging rail.
  */
 export const SQLITE_MIGRATIONS = [
   // 1 - initial schema

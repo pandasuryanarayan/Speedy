@@ -79,7 +79,7 @@ loosely follows [Keep a Changelog](https://keepachangelog.com).
   hardened sessions, 14 API tests.
 ## 2.0.0 — 2026-12-26
 
-Reformed Speedy into an **Admin-controlled, multi-provider "UPI-for-Chat" core rail**:
+Reformed Speedy into an **Admin-controlled, multi-provider interoperable core chat rail**:
 
 - **Phase 1:** Pluggable DB adapter (`sqlite` + native `postgres`), multi-provider schema (`providers`, `global_handle`, `(provider_id, username_lower)`), `/v1` API versioning (with deprecated `/api` alias), dynamic per-provider CORS, extracted `apps/reference-web/`.
 - **Phase 2:** Hosted Auth (default) + optional BYOA (`POST /v1/auth/token-exchange`), dual-key rotation, 4-layer RBAC, Super-Admin kill-switches (suspend provider, freeze chat, force disconnect), and `master_admin` → `super_admin` Dual-Control legal access requests & grants.

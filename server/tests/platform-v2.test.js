@@ -310,7 +310,7 @@ test('Phase 3: Cross-app lookup, message request consent gate, outbox, hash chai
   const msg2 = await api(`/v1/chats/${crossChatId}/messages`, {
     method: 'POST',
     token: bobBToken,
-    body: { type: 'payment', body: 'Payment request', metadata: { amountInr: 500, upiRef: 'TXN123' } },
+    body: { type: 'payment', body: 'Payment request', metadata: { amountInr: 500, paymentRef: 'TXN123' } },
   });
   assert.equal(msg2.status, 201);
   assert.equal(msg2.data.message.metadata.amountInr, 500);

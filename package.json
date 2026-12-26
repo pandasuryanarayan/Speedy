@@ -2,7 +2,7 @@
   "name": "speedy-chat",
   "version": "2.0.0",
   "private": true,
-  "description": "Speedy 2.0 - Admin-controlled, multi-provider UPI-for-Chat core rail (Node.js, Socket.IO, Pluggable PostgreSQL/SQLite, Dual-Control Custody).",
+  "description": "Speedy 2.0 - Admin-controlled, multi-provider interoperable core chat rail (Node.js, Socket.IO, Pluggable PostgreSQL/SQLite, Dual-Control Custody).",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -24,7 +24,7 @@
     "messaging-rail",
     "multi-tenant",
     "interoperability",
-    "upi-for-chat",
+    "cross-provider",
     "socket.io",
     "express",
     "postgresql",

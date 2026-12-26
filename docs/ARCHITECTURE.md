@@ -1,6 +1,6 @@
-# Architecture — Speedy 2.0 ("UPI-for-Chat" Core Rail)
+# Architecture — Speedy 2.0 (Interoperable Core Chat Rail)
 
-Speedy 2.0 turns a single-tenant chat app into a **central, Admin-controlled messaging rail** (the "NPCI" model). Independent chat providers (App A, App B, …) build their own UIs and connect to one interoperable switch under **your central administration**.
+Speedy 2.0 turns a single-tenant chat app into a **central, Admin-controlled messaging rail**. Independent chat providers (App A, App B, …) build their own UIs and connect to one interoperable switch under **your central administration**.
 
 ---
 
@@ -53,9 +53,9 @@ flowchart TB
 
 ---
 
-## 2. How Cross-Provider ("UPI Switch") Messaging Works
+## 2. How Cross-Provider Messaging Works
 
-Just like `alice@okaxis` pays `bob@ybl` over NPCI, `alice@appa.chat` messages `bob@appb.chat` through Speedy Core:
+Independent provider apps route messages through the same central switch using global `username@domain` handles — `alice@appa.chat` messages `bob@appb.chat` through Speedy Core:
 
 ```mermaid
 sequenceDiagram

@@ -35,7 +35,7 @@ const USER_ALIAS_COLUMNS =
   'u.id, u.provider_id, u.username, u.global_handle, u.user_type, u.display_name, u.about, u.avatar_attachment_id, u.last_seen_at, u.created_at, u.role';
 
 /**
- * Blinded cross-app contact discovery (UPI handle resolution + privacy-preserving
+ * Blinded cross-app contact discovery (global handle resolution + privacy-preserving
  * SHA-256 phone/email hash lookup). Never dumps another provider's user directory.
  */
 export async function lookupUsers({ handles = [], phoneHashes = [], emailHashes = [] }, viewerId) {

@@ -4,7 +4,7 @@ Speedy 2.0 enforces a strict **4-layer Role-Based Access Control** model in code
 
 ---
 
-## Layer 1 — Platform Level ("NPCI" / Your Core Team)
+## Layer 1 — Platform Level (Core Operations Team)
 
 | Role | Scope | Operational Controls | Decrypt Chats / Legal Export? |
 | --- | --- | --- | --- |
