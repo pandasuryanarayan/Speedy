@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" width="136" height="136" alt="Speedy Core Chat Rail Logo" />
+<img src="docs/assets/speedy-logo.png" width="136" height="136" alt="Speedy Core Chat Rail Logo" />
 
 # ⚡ Speedy 2.0 — Interoperable Core Chat Rail
 
