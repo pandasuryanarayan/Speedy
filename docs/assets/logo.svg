@@ -21,6 +21,11 @@
       <stop offset="0%" stop-color="#ffffff"/>
       <stop offset="100%" stop-color="#e0f2fe"/>
     </linearGradient>
+    <linearGradient id="greenBolt" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="50%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
   </defs>
 
   <!-- Soft radial orange electric aura around the rim -->
@@ -80,5 +85,5 @@
 
   <!-- Central Speed / Chat Rail emblem -->
   <path d="M 176,121 C 176,147 154,167 128,167 C 119,167 111,164 104,160 L 81,169 L 88,147 C 82,139 79,130 79,121 C 79,95 101,75 128,75 C 154,75 176,95 176,121 Z" fill="url(#chatFill)"/>
-  <path d="M 134,91 L 112,123 L 126,123 L 120,150 L 145,115 L 130,115 Z" fill="#ff6d00"/>
+  <path d="M 134,91 L 112,123 L 126,123 L 120,150 L 145,115 L 130,115 Z" fill="url(#greenBolt)"/>
 </svg>
