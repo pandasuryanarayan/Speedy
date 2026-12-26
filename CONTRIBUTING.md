@@ -74,9 +74,10 @@ The scope is optional but useful: `auth`, `chat`, `ui`, `deps`, `docs`, `securit
 
 ## Licensing
 
-Speedy is Apache-2.0. By opening a pull request you agree your contribution is licensed under the same
-terms (inbound = outbound). No CLA is required. If your employer holds rights to your work, make sure
-you have permission before contributing.
+Speedy is proprietary software governed by [LICENSE](LICENSE) (All Rights Reserved). Prior written
+consent from Suryanarayan Panda is required before using, distributing, modifying, or commercializing
+this software. Authorized contributors agree that any submitted pull request or patch grants or
+assigns full ownership and commercial licensing rights to the Licensor unless agreed otherwise in writing.
 
 ## Reporting a security issue
 

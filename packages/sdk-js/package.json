@@ -1,6 +1,8 @@
 {
   "name": "@speedy-chat/sdk",
   "version": "2.0.0",
+  "private": true,
+  "license": "SEE LICENSE IN ../../LICENSE",
   "description": "Official headless JavaScript/TypeScript SDK for Speedy Core Chat Rail (Web, Node.js, React Native).",
   "type": "module",
   "main": "./src/index.js",
