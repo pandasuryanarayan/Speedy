@@ -58,6 +58,29 @@ Run tests:
 npm test
 ```
 
+---
+
+## Reference Web UI vs. Headless Mode
+
+Speedy includes a built-in **Reference Demo Web App** in [`apps/reference-web/`](apps/reference-web) that dogfoods the `/v1` API and Socket.IO rail.
+
+### 1. Testing with the Built-in UI (`SERVE_REFERENCE_APP=true`, default)
+
+Open `http://localhost:3000` after running `npm run seed && npm start`, and sign in with any seeded account (password: `speedy-demo-123`):
+
+| Account | Role / App | What to Test |
+| --- | --- | --- |
+| `surya@speedy.local` | `super_admin` (default) | Moderation console (Profile → Moderation), group chats, broadcast channels |
+| `master@speedy.local` | `master_admin` (default) | Root custodian account for Dual-Control legal approvals |
+| `alice@appa.chat` | `provider_owner` (App A) | Cross-app messaging (`alice@appa.chat` ↔ `bob@appb.chat`), file/image uploads, reactions, PIN lock |
+| `carol@appa.chat` | `user` (App A) | Standard Hosted Auth user experience |
+
+### 2. Running Purely Headless (`SERVE_REFERENCE_APP=false`)
+
+For production or custom frontends, set `SERVE_REFERENCE_APP=false` in `.env`:
+- **No HTML UI** is served at `/`.
+- The server acts purely as a **Core Chat Rail**, returning **JSON** on `/v1/*` (e.g., `GET /v1`, `GET /healthz`) and **WebSocket events** on `/socket.io` for your own UI or [`@speedy-chat/sdk`](packages/sdk-js).
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
