@@ -1,21 +1,20 @@
-import { h, debounce } from './dom.js';
-import { api, setAccessToken, refreshSession, ApiError, downloadAttachment } from './api.js';
+/** End-User Reference Chat Client — connects to the public Speedy Core Rail. */
+import { h, debounce } from '/shared/js/dom.js';
+import { api, setAccessToken, refreshSession, ApiError, downloadAttachment } from '/shared/js/api.js';
+import { toast, toastError } from '/shared/js/ui/toast.js';
+import * as theme from '/shared/js/theme.js';
 import { state, setState, subscribe, emit, bumpUnread } from './store.js';
 import { createAuthView } from './ui/auth.js';
 import { createSidebar } from './ui/sidebar.js';
 import { createChatPane } from './ui/chat.js';
 import { createInfoPanel } from './ui/info.js';
-import { createAdminConsole } from './ui/admin.js';
-import { createDeveloperPortal } from './ui/portal.js';
 import {
   profileModal, peoplePicker, promptDialog, confirmDialog, groupInfoModal,
   anyModalOpen, unlockModal, securityModal, reportModal, galleryModal, lightbox,
   richMessageModal,
 } from './ui/modals.js';
-import { toast, toastError } from './ui/toast.js';
 import { connectSocket, emitAsync, getSocket } from './socket.js';
 import * as outbox from './queue.js';
-import * as theme from './theme.js';
 import * as notify from './notify.js';
 
 const root = document.getElementById('root');
@@ -33,7 +32,7 @@ let callState = null;
 function showAuth() {
   endCall({ notifyPeer: false });
   localStorage.removeItem(LAST_CHAT_KEY);
-  setState({ user: null, myProviders: [], view: 'chat', chats: [], chat: null, messages: [], activeChatId: null });
+  setState({ user: null, chats: [], chat: null, messages: [], activeChatId: null });
   document.title = 'Speedy';
   const view = createAuthView({
     onAuthenticated: async (user) => {
@@ -61,55 +60,12 @@ async function logout() {
   location.reload();
 }
 
-/* ----------------------------- workspace views ----------------------------- */
-function openAdminConsole() {
-  setState({ view: 'admin' }, { silent: true });
-  const adminView = createAdminConsole({
-    state,
-    onBackToChat: returnToChat,
-    onOpenPortal: openDeveloperPortal,
-    onOpenSecurity: () => securityModal({ state, onChanged: refreshMe }),
-    onToggleTheme: cycleTheme,
-    themeLabel: theme.label,
-  });
-  root.replaceChildren(adminView.el);
-}
-
-function openDeveloperPortal() {
-  setState({ view: 'portal' }, { silent: true });
-  const portalView = createDeveloperPortal({
-    state,
-    onBackToChat: returnToChat,
-    onOpenAdmin: openAdminConsole,
-    onOpenSecurity: () => securityModal({ state, onChanged: refreshMe }),
-    onToggleTheme: cycleTheme,
-    themeLabel: theme.label,
-  });
-  root.replaceChildren(portalView.el);
-}
-
-async function returnToChat() {
-  setState({ view: 'chat' }, { silent: true });
-  root.replaceChildren(shell);
-  render(state);
-  await refreshChats();
-}
-
 async function refreshMe() {
   try {
     const d = await api.get('/v1/auth/me');
     setState({ user: d.user });
   } catch {
     /* ignore */
-  }
-}
-
-async function loadMyProviders() {
-  try {
-    const data = await api.get('/v1/portal/my-providers');
-    setState({ myProviders: data.providers || [] });
-  } catch {
-    setState({ myProviders: [] });
   }
 }
 
@@ -123,8 +79,6 @@ function buildShell() {
     onProfile: openProfile,
     onFilter: (filter) => setState({ filter }),
     onSearch: (query) => setState({ query }),
-    onOpenAdmin: openAdminConsole,
-    onOpenPortal: openDeveloperPortal,
   });
 
   chatPane = createChatPane({
@@ -205,7 +159,6 @@ function buildShell() {
 }
 
 function render(current) {
-  if (current.view !== 'chat') return;
   sidebar?.update(current);
   chatPane?.update(current);
   infoPanel?.render(current);
@@ -233,7 +186,6 @@ const chatHeaders = (chatId) => {
   return token ? { 'X-Chat-Unlock': token } : {};
 };
 
-/** A locked chat needs the 4-6 digit PIN before messages are fetched. */
 async function ensureUnlocked(chat) {
   if (!chat.locked || state.unlocks.has(chat.id)) return true;
   return unlockModal({
@@ -276,7 +228,6 @@ async function openChat(chatId, { keepScroll = false } = {}) {
   }
 }
 
-/** Catch-up sync after socket reconnect using `after_seq` so no messages are missed. */
 async function syncActiveChat() {
   const chatId = state.activeChatId;
   if (!chatId || !state.messages.length) return;
@@ -297,7 +248,7 @@ async function syncActiveChat() {
       }
     }
   } catch {
-    /* ignore transient sync failures */
+    /* ignore */
   }
 }
 
@@ -416,9 +367,7 @@ async function sendOne({ text, attachment, replyTo, type: explicitType, metadata
 
   if (result.retryable) {
     outbox.enqueue(payload);
-    setState({
-      messages: state.messages.map((m) => (m.clientId === clientId ? { ...m, pending: true } : m)),
-    });
+    setState({ messages: state.messages.map((m) => (m.clientId === clientId ? { ...m, pending: true } : m)) });
     toast('Offline — queued to send when you reconnect');
     return;
   }
@@ -467,9 +416,7 @@ async function flushOutbox() {
       }
       if (outbox.bump(item.clientId)) {
         outbox.dequeue(item.clientId);
-        setState({
-          messages: state.messages.map((m) => (m.clientId === item.clientId ? { ...m, pending: false, failed: true } : m)),
-        });
+        setState({ messages: state.messages.map((m) => (m.clientId === item.clientId ? { ...m, pending: false, failed: true } : m)) });
         toast('A queued message could not be delivered', { type: 'error' });
       }
       break;
@@ -507,12 +454,7 @@ async function editMessage(message) {
 }
 
 async function deleteMessage(message) {
-  const ok = await confirmDialog({
-    title: 'Delete message',
-    message: 'This removes the message for everyone in the chat.',
-    confirmText: 'Delete',
-    danger: true,
-  });
+  const ok = await confirmDialog({ title: 'Delete message', message: 'This removes the message for everyone in the chat.', confirmText: 'Delete', danger: true });
   if (!ok) return;
   try {
     await api.del(`/v1/messages/${message.id}`);
@@ -566,9 +508,7 @@ function upsertMessage(message) {
     state.streams.delete(message.id);
   }
   const exists = state.messages.some((m) => m.id === message.id);
-  setState({
-    messages: exists ? state.messages.map((m) => (m.id === message.id ? message : m)) : [...state.messages, message],
-  });
+  setState({ messages: exists ? state.messages.map((m) => (m.id === message.id ? message : m)) : [...state.messages, message] });
 }
 
 async function newChat() {
@@ -616,11 +556,8 @@ async function respondToRequest(chatId, accept) {
     await api.post(`/v1/chats/${chatId}/${accept ? 'accept' : 'reject'}`, {});
     toast(accept ? 'Message request accepted' : 'Message request rejected');
     await refreshChats();
-    if (accept) {
-      await refreshChatDetail(chatId);
-    } else {
-      closeChat();
-    }
+    if (accept) await refreshChatDetail(chatId);
+    else closeChat();
   } catch (err) {
     toastError(err);
   }
@@ -730,7 +667,7 @@ async function reportMessage(message) {
   if (!choice) return;
   try {
     await api.post('/v1/reports', { messageId: message.id, reason: choice.reason });
-    toast('Report sent to the moderators');
+    toast('Report submitted');
   } catch (err) {
     toastError(err);
   }
@@ -770,8 +707,7 @@ async function enableNotifications() {
 }
 
 function cycleTheme() {
-  const next = theme.cycle();
-  toast(`Theme: ${next}`);
+  toast(`Theme: ${theme.cycle()}`);
 }
 
 function openProfile() {
@@ -784,14 +720,12 @@ function openProfile() {
     onLogout: logout,
     onSecurity: () => {
       document.querySelector('.modal-backdrop')?.remove();
-      securityModal({ state, onChanged: refreshMe });
+      securityModal({ onChanged: refreshMe });
     },
     onNotifications: () => {
       document.querySelector('.modal-backdrop')?.remove();
       enableNotifications();
     },
-    onAdmin: openAdminConsole,
-    onPortal: openDeveloperPortal,
     onTheme: cycleTheme,
     themeLabel: theme.label,
   });
@@ -835,9 +769,7 @@ async function createPeerConnection(chatId, callId, targetUserId, callType) {
   localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
   pc.ontrack = (e) => e.streams[0]?.getTracks().forEach((t) => remoteStream.addTrack(t));
   pc.onicecandidate = (e) => {
-    if (e.candidate) {
-      getSocket()?.emit('call:ice', { chatId, callId, targetUserId, data: e.candidate });
-    }
+    if (e.candidate) getSocket()?.emit('call:ice', { chatId, callId, targetUserId, data: e.candidate });
   };
   return { pc, localStream, remoteStream };
 }
@@ -869,9 +801,7 @@ async function endCall({ notifyPeer = false } = {}) {
   }
   const active = callState;
   callState = null;
-  if (notifyPeer) {
-    getSocket()?.emit('call:hangup', { chatId: active.chatId, callId: active.id, targetUserId: active.peerId });
-  }
+  if (notifyPeer) getSocket()?.emit('call:hangup', { chatId: active.chatId, callId: active.id, targetUserId: active.peerId });
   try {
     active.localStream?.getTracks().forEach((t) => t.stop());
     active.pc?.close();
@@ -972,7 +902,7 @@ function wireSocket(socket) {
     refreshChats();
   });
   socket.on('chat:frozen', ({ chatId, frozen }) => {
-    toast(frozen ? 'A conversation was frozen by Platform Admin' : 'A conversation was unfrozen', { type: frozen ? 'error' : 'info' });
+    toast(frozen ? 'This conversation is now read-only' : 'This conversation is active again', { type: frozen ? 'error' : 'info' });
     setState({
       chats: state.chats.map((c) => (c.id === chatId ? { ...c, frozen } : c)),
       chat: state.chat?.id === chatId ? { ...state.chat, frozen } : state.chat,
@@ -986,20 +916,19 @@ function wireSocket(socket) {
   });
 
   socket.on('session:revoked', () => {
-    toast('Your session was revoked by an administrator', { type: 'error' });
+    toast('Your session has ended. Please sign in again.', { type: 'error' });
     setAccessToken(null);
     showAuth();
   });
   socket.on('provider:suspended', () => {
-    toast('Your provider app has been suspended by Platform Administration', { type: 'error' });
+    toast('This service is temporarily unavailable.', { type: 'error' });
     setAccessToken(null);
     showAuth();
   });
   socket.on('server:reconnect', ({ retryAfterMs }) => {
-    toast(`Server restarting — reconnecting in ~${Math.round((retryAfterMs || 3000) / 1000)}s`);
+    toast(`Reconnecting in ~${Math.round((retryAfterMs || 3000) / 1000)}s…`);
   });
 
-  // WebRTC incoming signaling
   socket.on('call:offer', ({ chatId, callId, fromUserId, data }) => {
     const callType = data?.callType || 'audio';
     const chatTitle = state.chats.find((c) => c.id === chatId)?.title || 'Incoming call';
@@ -1062,11 +991,11 @@ function wireSocket(socket) {
 
 /* ------------------------------- boot ------------------------------- */
 async function startApp(user) {
-  setState({ user, view: 'chat' });
+  setState({ user });
   buildShell();
   const socket = connectSocket();
   wireSocket(socket);
-  await Promise.all([refreshChats(), loadMyProviders()]);
+  await refreshChats();
   if (outbox.size()) {
     toast(`${outbox.size()} message${outbox.size() === 1 ? '' : 's'} waiting to send`, { timeout: 4000 });
     flushOutbox();
@@ -1089,7 +1018,6 @@ async function boot() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (state.view !== 'chat') return;
   const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
   if (e.key === 'Escape') {
     if (anyModalOpen()) return;

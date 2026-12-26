@@ -1,7 +1,7 @@
-import { h, avatarEl, icon, fmtLastSeen, initials, hueFor } from '../dom.js';
-import { api } from '../api.js';
+import { h, avatarEl, icon, fmtLastSeen, initials, hueFor } from '/shared/js/dom.js';
+import { api } from '/shared/js/api.js';
 import { confirmDialog } from './modals.js';
-import { toast, toastError } from './toast.js';
+import { toast, toastError } from '/shared/js/ui/toast.js';
 
 export function createInfoPanel({ onClose, onChanged, onLeft, onBlocked, onUnblocked, onManage, onPin, onLock, onGallery }) {
   const body = h('div');
@@ -125,7 +125,7 @@ export function createInfoPanel({ onClose, onChanged, onLeft, onBlocked, onUnblo
           h('h5', { text: 'Trust & Policy' }),
           chat.isCrossProvider ? h('p', { class: 'small muted', text: `Cross-provider conversation (consent: ${chat.consentStatus || 'accepted'}).` }) : null,
           chat.retentionDays ? h('p', { class: 'small muted', text: `Retention policy: ${chat.retentionDays} days.` }) : null,
-          chat.frozen ? h('p', { class: 'small', text: 'Frozen by Platform Admin — sending is temporarily disabled.' }) : null,
+          chat.frozen ? h('p', { class: 'small', text: 'This conversation is currently frozen and read-only.' }) : null,
         ),
       );
     }

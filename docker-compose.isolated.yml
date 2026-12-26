@@ -1,0 +1,129 @@
+# Isolated multi-service production stack:
+#   - speedy-public : End-user REST + Socket.IO + outbox worker (chat rail)
+#   - speedy-portal : Provider Developer Portal API & UI (portal.yourdomain.com)
+#   - speedy-admin  : Platform Admin & Custody API & UI (loopback/VPN ONLY)
+#
+# Usage:
+#   cp .env.example .env  # set JWT_SECRET, MESSAGE_KEY, POSTGRES_PASSWORD
+#   docker compose -f docker-compose.isolated.yml up -d --build
+#
+# Note: in multi-container mode, DB revocation blocks revoked sessions immediately
+# on the next API request; add Redis pub/sub relay if you need cross-container instant WebSocket drops.
+services:
+  speedy-public:
+    build: .
+    image: speedy-chat:2.0.0
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      SERVICE_ROLE: public
+      SERVE_REFERENCE_APP: ${SERVE_REFERENCE_APP:-false}
+      PORT: '3000'
+      DATA_DIR: /app/data
+      TRUST_PROXY: '1'
+      DB_CLIENT: postgres
+      DATABASE_URL: postgres://${POSTGRES_USER:-speedy}:${POSTGRES_PASSWORD:-speedy_change_me}@postgres:5432/${POSTGRES_DB:-speedy}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '3000:3000'
+    volumes:
+      - speedy-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ['/tmp']
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+
+  speedy-portal:
+    build: .
+    image: speedy-chat:2.0.0
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      SERVICE_ROLE: portal
+      SERVE_PORTAL_APP: 'true'
+      PORT: '3001'
+      DATA_DIR: /app/data
+      TRUST_PROXY: '1'
+      DB_CLIENT: postgres
+      DATABASE_URL: postgres://${POSTGRES_USER:-speedy}:${POSTGRES_PASSWORD:-speedy_change_me}@postgres:5432/${POSTGRES_DB:-speedy}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '3001:3001'
+    volumes:
+      - speedy-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ['/tmp']
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+
+  speedy-admin:
+    build: .
+    image: speedy-chat:2.0.0
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      SERVICE_ROLE: admin
+      SERVE_ADMIN_APP: 'true'
+      PORT: '3002'
+      DATA_DIR: /app/data
+      TRUST_PROXY: '1'
+      DB_CLIENT: postgres
+      DATABASE_URL: postgres://${POSTGRES_USER:-speedy}:${POSTGRES_PASSWORD:-speedy_change_me}@postgres:5432/${POSTGRES_DB:-speedy}
+      REDIS_URL: redis://redis:6379
+    # Bind strictly to localhost/private VPN interface — never expose publicly.
+    ports:
+      - '127.0.0.1:3002:3002'
+    volumes:
+      - speedy-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ['/tmp']
+    security_opt: ['no-new-privileges:true']
+    cap_drop: ['ALL']
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-speedy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-speedy_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-speedy}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-speedy} -d ${POSTGRES_DB:-speedy}']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt: ['no-new-privileges:true']
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  speedy-data:
+  postgres-data:
+  redis-data:

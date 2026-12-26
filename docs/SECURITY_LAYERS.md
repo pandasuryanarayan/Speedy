@@ -20,6 +20,16 @@ flowchart TB
   L1 --> L2 --> L3 --> L4 --> L5 --> L6
 ```
 
+### Physical & UI Surface Isolation (`SERVICE_ROLE`)
+
+Beyond RBAC inside the API, Speedy splits both frontend code and backend surfaces so lower-trust actors never download or reach higher-trust portals:
+
+| Surface | `SERVICE_ROLE` | Mounted API Prefixes | Served Frontend App |
+| --- | --- | --- | --- |
+| **End-User Chat** | `public` | `/v1/auth`, `/v1/providers/public`, `/v1/users`, `/v1/chats`, `/v1/messages`, `/v1/attachments`, `/v1/calls`, `/v1/bots`, `/socket.io` | `apps/reference-web/` (or headless `SERVE_REFERENCE_APP=false`) |
+| **Provider Portal** | `portal` | `/v1/auth`, `/v1/providers/public`, `/v1/portal/*` | `apps/portal-web/` (`/portal/` in `all` mode) |
+| **Platform Admin** | `admin` | `/v1/auth`, `/v1/admin/*`, `/v1/custody/*` (VPN / loopback only) | `apps/admin-web/` (`/admin/` in `all` mode) |
+
 ---
 
 ## 2. Entity Power & Authority Diagram

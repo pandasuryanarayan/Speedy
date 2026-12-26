@@ -2,10 +2,10 @@
  * Provider Developer Portal (Layer 2 RBAC: provider_owner, provider_dev, provider_moderator, platform_override).
  * Fixed operational dashboard — strictly scoped to the selected providerId.
  */
-import { h, icon } from '../dom.js';
-import { api } from '../api.js';
-import { confirmDialog } from './modals.js';
-import { toast, toastError } from './toast.js';
+import { h, icon } from '/shared/js/dom.js';
+import { api } from '/shared/js/api.js';
+import { confirmDialog } from '/shared/js/ui/modals.js';
+import { toast, toastError } from '/shared/js/ui/toast.js';
 import {
   copyText,
   downloadCsv,
@@ -17,7 +17,7 @@ import {
   kpiCard,
   pill,
   secretBanner,
-} from './console-utils.js';
+} from '/shared/js/ui/console-utils.js';
 
 const FEATURE_KEYS = ['groups', 'channels', 'reactions', 'attachments', 'calls', 'bots', 'crossProvider'];
 
@@ -25,8 +25,7 @@ function normalizeProvRole(entry) {
   return entry?.role || 'provider_dev';
 }
 
-export function createDeveloperPortal({ state, onBackToChat, onOpenAdmin, onOpenSecurity, onToggleTheme, themeLabel }) {
-  const myProviders = state.myProviders || [];
+export function createDeveloperPortal({ user, myProviders = [], onOpenSecurity, onToggleTheme, themeLabel, onLogout }) {
   let selectedId = myProviders[0]?.id || myProviders[0]?.providerId || null;
   let providerDetail = null;
   let activeTab = 'settings';
@@ -73,8 +72,6 @@ export function createDeveloperPortal({ state, onBackToChat, onOpenAdmin, onOpen
     },
   });
 
-  const canOpenAdmin = ['master_admin', 'super_admin', 'compliance_officer', 'platform_support', 'admin'].includes(state.user?.role);
-
   const el = h(
     'div',
     { class: 'workspace' },
@@ -89,7 +86,7 @@ export function createDeveloperPortal({ state, onBackToChat, onOpenAdmin, onOpen
           'div',
           {},
           h('div', { class: 'ws-brand-title', text: 'Developer Portal' }),
-          h('div', { class: 'ws-brand-sub', text: 'Provider Integration Plane' }),
+          h('div', { class: 'ws-brand-sub', text: user?.globalHandle || user?.username || 'Provider Workspace' }),
         ),
       ),
       myProviders.length > 0 ? h('label', { class: 'field' }, h('span', { text: 'Active Provider' }), providerSel) : null,
@@ -97,10 +94,9 @@ export function createDeveloperPortal({ state, onBackToChat, onOpenAdmin, onOpen
       h(
         'div',
         { class: 'ws-sidebar-foot' },
-        canOpenAdmin ? h('button', { type: 'button', class: 'btn btn-sm', onclick: onOpenAdmin }, 'Platform Admin') : null,
         h('button', { type: 'button', class: 'btn btn-sm', onclick: onOpenSecurity }, 'My Security'),
         themeBtn,
-        h('button', { type: 'button', class: 'btn btn-sm btn-primary', onclick: onBackToChat }, 'Back to Chat'),
+        h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: onLogout }, 'Sign out'),
       ),
     ),
     h(
@@ -977,7 +973,7 @@ const { data } = await res.json();
     };
 
     contentEl.replaceChildren(
-      h('div', { class: 'ws-note', text: 'Provider-scoped moderation cannot view or modify users/reports from other apps or override platform super_admin suspensions.' }),
+      h('div', { class: 'ws-note', text: 'Provider-scoped moderation cannot view or modify users or reports from other apps, or override platform-level suspensions.' }),
       h(
         'section',
         { class: 'ws-card' },

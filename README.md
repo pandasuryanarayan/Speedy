@@ -122,27 +122,26 @@ npm test
 
 ---
 
-## 🖥️ Reference Web UI vs. Headless Mode
+## 🖥️ Isolated Web Apps & Headless Mode (`SERVICE_ROLE`)
 
-Speedy includes a built-in **Reference Demo Web App** in [`apps/reference-web/`](apps/reference-web) that dogfoods the `/v1` API and Socket.IO rail — including the **Platform Admin Console**, **Provider Developer Portal**, and **full-featured end-user chat client** (cross-app requests, broadcast channels, rich messages, WebRTC calls, in-chat search, MFA, and sessions).
+Speedy separates **End-User Chat**, **Provider Developer Portal**, and **Platform Admin Console** into **three isolated frontend apps** (sharing only design tokens and generic auth/modal helpers in [`apps/shared-web/`](apps/shared-web)), plus backend **`SERVICE_ROLE`** route isolation (`all | public | portal | admin`).
 
-### 1. Testing with the Built-in UI (`SERVE_REFERENCE_APP=true`, default)
+### 1. Local Development (`SERVICE_ROLE=all`, default)
 
-Open `http://localhost:3000` after running `npm run seed && npm start`, and sign in with any seeded account (password: `speedy-demo-123`):
+Run `npm run seed && npm start` — three strictly separated apps load on separate URLs (password: `speedy-demo-123`):
 
-| Account | Role / App | What to Test |
-| --- | --- | --- |
-| `surya@speedy.local` | `super_admin` (default) | Platform Admin Console (overview, providers, kill-switches, metadata-only chats, custody requests, audit log) |
-| `master@speedy.local` | `master_admin` (default) | Root custodian account — approves/revokes Dual-Control legal grants & assigns Layer-1 roles |
-| `dev@speedy.local` | `compliance_officer` (default) | Chain of Custody hash verification, legal requests, global audit log & reports |
-| `alice@appa.chat` | `provider_owner` (App A) | Developer Portal (API/sandbox keys, webhooks, bots, usage, team RBAC, app moderation) + cross-app chat |
-| `carol@appa.chat` | `user` (App A) | Standard Hosted Auth user experience (requests, channels, rich cards, calls, MFA) |
+| URL | App Directory | Audience | Seeded Demo Accounts |
+| --- | --- | --- | --- |
+| `http://localhost:3000/` | [`apps/reference-web/`](apps/reference-web) | **End Users** (zero portal/admin code) | `carol@appa.chat`, `alice@appa.chat` |
+| `http://localhost:3000/portal/` | [`apps/portal-web/`](apps/portal-web) | **Providers** (zero admin/chat code) | `alice@appa.chat` (`provider_owner`) |
+| `http://localhost:3000/admin/` | [`apps/admin-web/`](apps/admin-web) | **Platform Operators** (zero portal/chat code) | `master@speedy.local`, `surya@speedy.local`, `dev@speedy.local` |
 
-### 2. Running Purely Headless (`SERVE_REFERENCE_APP=false`)
+### 2. Isolated Production (`SERVICE_ROLE=public|portal|admin`)
 
-For production or custom frontends, set `SERVE_REFERENCE_APP=false` in `.env`:
-- **No HTML UI** is served at `/`.
-- The server acts purely as a **Core Chat Rail**, returning **JSON** on `/v1/*` (e.g., `GET /v1`, `GET /healthz`) and **WebSocket events** on `/socket.io` for your own UI or [`@speedy-chat/sdk`](packages/sdk-js).
+Use [`docker-compose.isolated.yml`](docker-compose.isolated.yml) to deploy **three separate containers** sharing PostgreSQL 16 + Redis 7:
+- **`SERVICE_ROLE=public`** (with `SERVE_REFERENCE_APP=false` for pure headless mode): serves only `/v1/auth`, `/v1/users`, `/v1/chats`, `/v1/messages`, `/v1/attachments`, `/v1/calls`, `/v1/bots`, and `/socket.io`. `/v1/portal/*`, `/v1/admin/*`, and `/v1/custody/*` return `404`.
+- **`SERVICE_ROLE=portal`** (`portal.yourdomain.com`): serves only `/v1/auth`, `/v1/providers/public`, `/v1/portal/*`, and `apps/portal-web`.
+- **`SERVICE_ROLE=admin`** (private VPN / `127.0.0.1:3002` only): serves only `/v1/auth`, `/v1/admin/*`, `/v1/custody/*`, and `apps/admin-web`.
 
 ---
 

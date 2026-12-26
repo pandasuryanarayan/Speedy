@@ -1,10 +1,8 @@
-/** Minimal observable store — one source of truth for the UI. */
+/** Minimal observable store — End-User Chat UI only. */
 const listeners = new Set();
 
 export const state = {
   user: null,
-  myProviders: [],
-  view: 'chat', // 'chat' | 'admin' | 'portal'
   chats: [],
   activeChatId: null,
   chat: null,

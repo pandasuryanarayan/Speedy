@@ -626,3 +626,96 @@ test('Admin & Developer Portal API contracts, metadata-only chats, pushMeta & de
   assert.ok(targetedRooms.includes(`user:${aliceAUser.id}`));
 });
 
+test('SERVICE_ROLE isolation separates public, portal, admin APIs and static web apps', async () => {
+  assert.throws(() => createApp({ serviceRole: 'invalid-role' }), /Invalid serviceRole/);
+
+  const startIsolated = async (role) => {
+    const srv = http.createServer(createApp({ serviceRole: role }));
+    await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    return {
+      url,
+      close: () => new Promise((resolve) => srv.close(resolve)),
+      get: async (p, token) => {
+        const res = await fetch(`${url}${p}`, {
+          redirect: 'manual',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        return { status: res.status, location: res.headers.get('location'), text: await res.text() };
+      },
+    };
+  };
+
+  // 1. public role: chat only (portal, admin, custody return 404)
+  const pubSrv = await startIsolated('public');
+  try {
+    assert.equal((await pubSrv.get('/healthz')).status, 200);
+    assert.equal((await pubSrv.get('/v1/chats', aliceAToken)).status, 200);
+    assert.equal((await pubSrv.get('/v1/providers/public')).status, 200);
+    assert.equal((await pubSrv.get('/v1/portal/my-providers', aliceAToken)).status, 404);
+    assert.equal((await pubSrv.get('/v1/admin/overview', superToken)).status, 404);
+    assert.equal((await pubSrv.get('/v1/custody/public-key')).status, 404);
+    const pubHtml = await pubSrv.get('/');
+    assert.equal(pubHtml.status, 200);
+    assert.ok(pubHtml.text.includes('./css/chat.css'));
+    assert.equal(pubHtml.text.includes('console.css'), false);
+    assert.equal(pubHtml.text.includes('Platform Admin'), false);
+    assert.equal(pubHtml.text.includes('Developer Portal'), false);
+  } finally {
+    await pubSrv.close();
+  }
+
+  // 2. portal role: provider portal only (admin, custody, chats return 404)
+  const portalSrv = await startIsolated('portal');
+  try {
+    assert.equal((await portalSrv.get('/v1/portal/my-providers', aliceAToken)).status, 200);
+    assert.equal((await portalSrv.get('/v1/providers/public')).status, 200);
+    assert.equal((await portalSrv.get('/v1/admin/overview', superToken)).status, 404);
+    assert.equal((await portalSrv.get('/v1/custody/public-key')).status, 404);
+    assert.equal((await portalSrv.get('/v1/chats', aliceAToken)).status, 404);
+    const portalHtml = await portalSrv.get('/');
+    assert.equal(portalHtml.status, 200);
+    assert.ok(portalHtml.text.includes('Speedy Developer Portal'));
+    assert.equal(portalHtml.text.includes('chat.css'), false);
+    assert.equal(portalHtml.text.includes('Platform Admin'), false);
+  } finally {
+    await portalSrv.close();
+  }
+
+  // 3. admin role: admin & custody only (portal, chats, public providers return 404)
+  const adminSrv = await startIsolated('admin');
+  try {
+    assert.equal((await adminSrv.get('/v1/admin/overview', superToken)).status, 200);
+    assert.equal((await adminSrv.get('/v1/custody/public-key')).status, 200);
+    assert.equal((await adminSrv.get('/v1/portal/my-providers', aliceAToken)).status, 404);
+    assert.equal((await adminSrv.get('/v1/chats', superToken)).status, 404);
+    assert.equal((await adminSrv.get('/v1/providers/public')).status, 404);
+    const adminHtml = await adminSrv.get('/');
+    assert.equal(adminHtml.status, 200);
+    assert.ok(adminHtml.text.includes('Speedy Platform Admin'));
+    assert.equal(adminHtml.text.includes('chat.css'), false);
+    assert.equal(adminHtml.text.includes('Developer Portal'), false);
+  } finally {
+    await adminSrv.close();
+  }
+
+  // 4. all role: serves 3 strictly isolated apps on /, /portal/, /admin/ + shared assets
+  const allSrv = await startIsolated('all');
+  try {
+    const rPortal = await allSrv.get('/portal');
+    assert.equal(rPortal.status, 302);
+    assert.equal(rPortal.location, '/portal/');
+    const rAdmin = await allSrv.get('/admin');
+    assert.equal(rAdmin.status, 302);
+    assert.equal(rAdmin.location, '/admin/');
+    assert.ok((await allSrv.get('/portal/')).text.includes('Speedy Developer Portal'));
+    assert.ok((await allSrv.get('/admin/')).text.includes('Speedy Platform Admin'));
+    assert.ok((await allSrv.get('/')).text.includes('./css/chat.css'));
+    assert.equal((await allSrv.get('/shared/css/base.css')).status, 200);
+    assert.equal((await allSrv.get('/shared/css/console.css')).status, 200);
+  } finally {
+    await allSrv.close();
+  }
+});
+
+

@@ -1,7 +1,5 @@
-import { h, avatarEl, icon, fmtListTime, initials, hueFor } from '../dom.js';
+import { h, avatarEl, icon, fmtListTime, initials, hueFor } from '/shared/js/dom.js';
 import { activeChat } from '../store.js';
-
-const ADMIN_ROLES = ['master_admin', 'super_admin', 'compliance_officer', 'platform_support', 'admin'];
 
 export function createSidebar({
   onSelectChat,
@@ -11,13 +9,10 @@ export function createSidebar({
   onProfile,
   onFilter,
   onSearch,
-  onOpenAdmin,
-  onOpenPortal,
 }) {
   const meSlot = h('div', { class: 'me-avatar' });
   const meName = h('div', { class: 'me-name truncate' });
   const meSub = h('div', { class: 'me-sub truncate' });
-  const navActions = h('div', { class: 'sidebar-actions hidden' });
   const list = h('div', { class: 'chat-list' });
   const searchInput = h('input', {
     class: 'search-input',
@@ -55,7 +50,6 @@ export function createSidebar({
       h('button', { class: 'icon-btn', 'aria-label': 'New group', title: 'New group', html: icon('users'), onclick: onNewGroup }),
       h('button', { class: 'icon-btn', 'aria-label': 'New chat', title: 'New chat', html: icon('plus'), onclick: onNewChat }),
     ),
-    navActions,
     h('div', { class: 'search-wrap' }, h('span', { class: 'icon-slot', html: icon('search') }), searchInput),
     h('div', { class: 'filters' }, ...chips),
     list,
@@ -118,20 +112,6 @@ export function createSidebar({
       meSlot.replaceChildren(avatarEl({ id: state.user.id, name: state.user.displayName, avatarUrl: state.user.avatarUrl }));
       meName.textContent = state.user.displayName;
       meSub.textContent = state.user.globalHandle || `@${state.user.username}`;
-
-      const btns = [];
-      if (ADMIN_ROLES.includes(state.user.role)) {
-        btns.push(
-          h('button', { type: 'button', class: 'sidebar-nav-btn', onclick: onOpenAdmin }, h('span', { class: 'icon-slot', html: icon('shield') }), 'Admin Console'),
-        );
-      }
-      if ((state.myProviders || []).length > 0) {
-        btns.push(
-          h('button', { type: 'button', class: 'sidebar-nav-btn', onclick: onOpenPortal }, h('span', { class: 'icon-slot', html: icon('code') }), 'Dev Portal'),
-        );
-      }
-      navActions.classList.toggle('hidden', btns.length === 0);
-      navActions.replaceChildren(...btns);
     }
 
     const reqCount = state.chats.filter((c) => c.consentStatus === 'pending').length;

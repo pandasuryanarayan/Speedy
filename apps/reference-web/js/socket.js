@@ -1,5 +1,5 @@
 import { io } from '/socket.io/socket.io.esm.min.js';
-import { getAccessToken } from './api.js';
+import { getAccessToken } from '/shared/js/api.js';
 
 let socket = null;
 

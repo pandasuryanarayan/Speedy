@@ -106,6 +106,15 @@ const dbClient = requestedDbClient
 const defaultPublicDir = path.join(projectRoot, 'apps', 'reference-web');
 const legacyPublicDir = path.join(projectRoot, 'public');
 const resolvedPublicDir = fs.existsSync(defaultPublicDir) ? defaultPublicDir : legacyPublicDir;
+const sharedPublicDir = path.join(projectRoot, 'apps', 'shared-web');
+const portalPublicDir = path.join(projectRoot, 'apps', 'portal-web');
+const adminPublicDir = path.join(projectRoot, 'apps', 'admin-web');
+
+const VALID_SERVICE_ROLES = ['all', 'public', 'portal', 'admin'];
+const rawServiceRole = (process.env.SERVICE_ROLE || 'all').trim().toLowerCase();
+if (!VALID_SERVICE_ROLES.includes(rawServiceRole)) {
+  throw new Error(`Invalid SERVICE_ROLE "${rawServiceRole}". Must be one of: ${VALID_SERVICE_ROLES.join(', ')}`);
+}
 
 const csvList = (value) =>
   (value || '')
@@ -122,6 +131,7 @@ export const config = Object.freeze({
   nodeEnv,
   isProd,
   isTest: nodeEnv === 'test',
+  serviceRole: rawServiceRole,
   port,
   publicOrigin,
   dataDir,
@@ -129,7 +139,12 @@ export const config = Object.freeze({
   wormDir,
   dbFile: path.join(dataDir, 'speedy.db'),
   publicDir: resolvedPublicDir,
+  sharedPublicDir,
+  portalPublicDir,
+  adminPublicDir,
   serveReferenceApp: (process.env.SERVE_REFERENCE_APP || 'true') !== 'false',
+  servePortalApp: (process.env.SERVE_PORTAL_APP || 'true') !== 'false',
+  serveAdminApp: (process.env.SERVE_ADMIN_APP || 'true') !== 'false',
 
   // ---- Pluggable database layer (sqlite | postgres) -----------------------
   db: Object.freeze({

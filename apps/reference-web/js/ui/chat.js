@@ -1,6 +1,6 @@
-import { h, avatarEl, icon, fmtTime, fmtDay, sameDay, fmtLastSeen, fmtBytes, initials, hueFor } from '../dom.js';
+import { h, avatarEl, icon, fmtTime, fmtDay, sameDay, fmtLastSeen, fmtBytes, initials, hueFor } from '/shared/js/dom.js';
 import { lightbox } from './modals.js';
-import { fetchAttachmentBlob } from '../api.js';
+import { fetchAttachmentBlob } from '/shared/js/api.js';
 
 const imageCache = new Map();
 
@@ -111,7 +111,7 @@ export function createChatPane(handlers) {
           'div',
           { class: 'chat-banner frozen' },
           h('span', { class: 'icon-slot', html: icon('lock') }),
-          h('span', { text: 'This conversation has been frozen by Platform Administration. Sending is disabled.' }),
+          h('span', { text: 'This conversation is currently frozen. Sending is temporarily disabled.' }),
         ),
       );
     }
@@ -444,7 +444,7 @@ export function createChatPane(handlers) {
     composerEl.classList.remove('hidden');
 
     if (chat.frozen) {
-      composerEl.replaceChildren(h('div', { class: 'composer-readonly', text: 'Conversation frozen by Platform Administration — read-only.' }));
+      composerEl.replaceChildren(h('div', { class: 'composer-readonly', text: 'This conversation is currently frozen — read-only.' }));
       composerEl.onsubmit = null;
       return;
     }

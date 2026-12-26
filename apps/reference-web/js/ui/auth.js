@@ -1,11 +1,11 @@
-import { h, icon } from '../dom.js';
-import { api, setAccessToken } from '../api.js';
+import { h, icon } from '/shared/js/dom.js';
+import { api, setAccessToken } from '/shared/js/api.js';
 
 const FEATURES = [
   'Real-time cross-provider messaging with delivery and read receipts',
   'Groups, broadcast channels, structured cards, and streaming bots',
-  'Encrypted at rest with SHA-256 hash chaining & dual-control custody',
-  'Hardened sessions: rotating tokens, TOTP MFA, rate limits, audit log',
+  'Encrypted at rest with SHA-256 hash chaining & tamper evidence',
+  'Hardened sessions: rotating tokens, TOTP MFA, rate limits',
 ];
 
 export function createAuthView({ onAuthenticated }) {
@@ -16,7 +16,7 @@ export function createAuthView({ onAuthenticated }) {
   const subtitle = h('p', { class: 'sub', text: 'Sign in with your username or global handle (user@domain).' });
   const providerSelect = h('select', { class: 'select-input', name: 'providerSlug', 'aria-label': 'Provider workspace' }, h('option', { value: 'default', text: 'Speedy Default (speedy.local)' }));
   const providerField = h('label', { class: 'field' }, h('span', { text: 'Provider app' }), providerSelect);
-  const username = h('input', { class: 'input', name: 'username', autocomplete: 'username', placeholder: 'alice@appa.chat or username', required: 'true' });
+  const username = h('input', { class: 'input', name: 'username', autocomplete: 'username', placeholder: 'carol@appa.chat or username', required: 'true' });
   const displayName = h('input', { class: 'input', name: 'displayName', autocomplete: 'name', placeholder: 'Your name', maxlength: '48' });
   const password = h('input', { class: 'input', name: 'password', type: 'password', autocomplete: 'current-password', placeholder: 'At least 10 characters', required: 'true' });
   const mfaCode = h('input', { class: 'input pin-input', name: 'mfaCode', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', maxlength: '16' });
@@ -30,7 +30,6 @@ export function createAuthView({ onAuthenticated }) {
   const submitBtn = h('button', { class: 'btn btn-primary btn-block', type: 'submit', text: 'Sign in' });
   const switchBtn = h('button', { type: 'button', text: 'Create an account' });
 
-  // Populate hosted providers for clean multi-tenant login/signup.
   fetch('/v1/providers/public', { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : null))
     .then((json) => {
@@ -46,9 +45,7 @@ export function createAuthView({ onAuthenticated }) {
         ),
       );
     })
-    .catch(() => {
-      /* fallback to default */
-    });
+    .catch(() => {});
 
   const form = h(
     'form',
@@ -149,11 +146,11 @@ export function createAuthView({ onAuthenticated }) {
       h(
         'div',
         { class: 'auth-copy' },
-        h('h1', { text: 'One core rail. Any chat experience.' }),
-        h('p', { text: 'Admin-controlled, multi-provider messaging with dual-control chain of custody and hardened realtime delivery.' }),
+        h('h1', { text: 'Chat with anyone. No hassle.' }),
+        h('p', { text: 'A fast, private reference messenger built on the Speedy Core Rail.' }),
         h('ul', { class: 'auth-points' }, ...FEATURES.map((f) => h('li', {}, h('span', { html: icon('check') }), f))),
       ),
-      h('div', { class: 'auth-foot', text: 'Speedy · All Rights Reserved · Core Messaging Rail' }),
+      h('div', { class: 'auth-foot', text: 'Speedy · Reference Chat Client · All Rights Reserved' }),
     ),
     h(
       'section',
@@ -168,19 +165,13 @@ export function createAuthView({ onAuthenticated }) {
         h(
           'div',
           { class: 'auth-demo' },
-          h('strong', { text: 'Seeded demo accounts ' }),
+          h('strong', { text: 'Demo accounts ' }),
           '(password ',
           h('code', { text: 'speedy-demo-123' }),
           '): ',
-          h('code', { text: 'master@speedy.local' }),
-          ', ',
-          h('code', { text: 'surya@speedy.local' }),
-          ', ',
-          h('code', { text: 'dev@speedy.local' }),
+          h('code', { text: 'carol@appa.chat' }),
           ', ',
           h('code', { text: 'alice@appa.chat' }),
-          ', ',
-          h('code', { text: 'carol@appa.chat' }),
         ),
       ),
     ),

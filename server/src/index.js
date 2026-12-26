@@ -30,24 +30,39 @@ async function promoteConfiguredAdmins() {
 async function main() {
   await migrate({ quiet: true });
   await promoteConfiguredAdmins();
-  await initPresenceStore();
-  await startOutboxWorker();
 
-  const app = createApp();
+  const needsRealtime = config.serviceRole === 'all' || config.serviceRole === 'public';
+  if (needsRealtime) {
+    await initPresenceStore();
+    await startOutboxWorker();
+  }
+
+  const app = createApp({ serviceRole: config.serviceRole });
   const server = http.createServer(app);
-  const io = createRealtime(server);
+  const io = needsRealtime ? createRealtime(server) : null;
 
   server.listen(config.port, () => {
+    const urls =
+      config.serviceRole === 'all'
+        ? {
+            chatUi: config.serveReferenceApp ? `${config.publicOrigin}/` : '(disabled)',
+            portalUi: config.servePortalApp ? `${config.publicOrigin}/portal/` : '(disabled)',
+            adminUi: config.serveAdminApp ? `${config.publicOrigin}/admin/` : '(disabled)',
+          }
+        : { ui: `${config.publicOrigin}/` };
+
     logger.info(
       {
         port: config.port,
         env: config.nodeEnv,
+        serviceRole: config.serviceRole,
         origin: config.publicOrigin,
         db: getDialect(),
         storage: config.storage.backend,
-        serveReferenceApp: config.serveReferenceApp,
+        realtime: needsRealtime,
+        urls,
       },
-      `Speedy 2.0 core rail is listening on ${config.publicOrigin}`,
+      `Speedy 2.0 (${config.serviceRole}) listening on ${config.publicOrigin}`,
     );
   });
 
@@ -57,11 +72,13 @@ async function main() {
     shuttingDown = true;
     logger.info({ signal }, 'shutting down gracefully');
     // Jittered reconnect notice avoids thundering-herd spikes across connected apps.
-    if (typeof io.broadcastJitteredReconnect === 'function') io.broadcastJitteredReconnect();
-    await stopOutboxWorker();
-    await closePresenceStore();
-    if (typeof io.cleanup === 'function') io.cleanup();
-    io.close();
+    if (io && typeof io.broadcastJitteredReconnect === 'function') io.broadcastJitteredReconnect();
+    if (needsRealtime) {
+      await stopOutboxWorker();
+      await closePresenceStore();
+    }
+    if (io && typeof io.cleanup === 'function') io.cleanup();
+    if (io) io.close();
     server.close(async () => {
       await closeDb();
       process.exit(0);

@@ -2,10 +2,10 @@
  * Platform Admin Console (Layer 1 RBAC: master_admin, super_admin, compliance_officer, platform_support).
  * Fixed operational dashboard — never per-provider branded. Strict CSP & dual-control enforced.
  */
-import { h, icon } from '../dom.js';
-import { api, getAccessToken } from '../api.js';
-import { confirmDialog, openModal } from './modals.js';
-import { toast, toastError } from './toast.js';
+import { h, icon } from '/shared/js/dom.js';
+import { api, getAccessToken } from '/shared/js/api.js';
+import { confirmDialog, openModal } from '/shared/js/ui/modals.js';
+import { toast, toastError } from '/shared/js/ui/toast.js';
 import {
   copyText,
   downloadBlob,
@@ -18,7 +18,7 @@ import {
   kpiCard,
   pill,
   secretBanner,
-} from './console-utils.js';
+} from '/shared/js/ui/console-utils.js';
 
 const PLATFORM_ROLE_LABELS = {
   master_admin: 'Master Admin',
@@ -32,8 +32,8 @@ const ALL_PLATFORM_ROLES = ['user', 'platform_support', 'compliance_officer', 's
 
 const FEATURE_KEYS = ['groups', 'channels', 'reactions', 'attachments', 'calls', 'bots', 'crossProvider'];
 
-export function createAdminConsole({ state, onBackToChat, onOpenPortal, onOpenSecurity, onToggleTheme, themeLabel }) {
-  const rawRole = state.user?.role || 'user';
+export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeLabel, onLogout }) {
+  const rawRole = user?.role || 'user';
   const role = rawRole === 'admin' ? 'super_admin' : rawRole;
   const isMaster = role === 'master_admin';
   const isSuper = role === 'super_admin' || isMaster;
@@ -115,12 +115,9 @@ export function createAdminConsole({ state, onBackToChat, onOpenPortal, onOpenSe
       h(
         'div',
         { class: 'ws-sidebar-foot' },
-        state.myProviders?.length
-          ? h('button', { type: 'button', class: 'btn btn-sm', onclick: onOpenPortal }, 'Developer Portal')
-          : null,
         h('button', { type: 'button', class: 'btn btn-sm', onclick: onOpenSecurity }, 'My Security'),
         themeBtn,
-        h('button', { type: 'button', class: 'btn btn-sm btn-primary', onclick: onBackToChat }, 'Back to Chat'),
+        h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: onLogout }, 'Sign out'),
       ),
     ),
     h(
@@ -135,7 +132,7 @@ export function createAdminConsole({ state, onBackToChat, onOpenPortal, onOpenSe
           { class: 'ws-header-meta' },
           healthEl,
           pill(PLATFORM_ROLE_LABELS[role] || role, isMaster ? 'warning' : 'brand'),
-          h('span', { class: 'small muted', text: state.user?.globalHandle || `@${state.user?.username || ''}` }),
+          h('span', { class: 'small muted', text: user?.globalHandle || `@${user?.username || ''}` }),
         ),
       ),
       contentEl,
@@ -1087,10 +1084,10 @@ export function createAdminConsole({ state, onBackToChat, onOpenPortal, onOpenSe
                         h(
                           'div',
                           { class: 'ws-row-actions' },
-                          g.active && canExportCustody && g.granteeId === state.user?.id
+                          g.active && canExportCustody && g.granteeId === user?.id
                             ? h('button', { type: 'button', class: 'btn btn-sm btn-primary', text: 'Export JSON', onclick: () => runExport(g.id, 'json', g.caseReference) })
                             : null,
-                          g.active && canExportCustody && g.granteeId === state.user?.id
+                          g.active && canExportCustody && g.granteeId === user?.id
                             ? h('button', { type: 'button', class: 'btn btn-sm', text: 'Export HTML', onclick: () => runExport(g.id, 'html', g.caseReference) })
                             : null,
                           g.active && isMaster
