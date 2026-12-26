@@ -77,7 +77,16 @@ export async function listBots(providerId) {
  * tokens before the final message update persists the completed text.
  */
 export async function emitBotStreamChunk(botUserId, { chatId, messageId, delta, done = false }) {
-  bus.emit(EVENTS.MESSAGE_STREAM, { chatId, messageId, senderId: botUserId, delta, done: Boolean(done), at: Date.now() });
+  const memberRows = await all('SELECT user_id FROM chat_members WHERE chat_id = ?', [chatId]);
+  bus.emit(EVENTS.MESSAGE_STREAM, {
+    chatId,
+    messageId,
+    senderId: botUserId,
+    memberIds: memberRows.map((m) => m.user_id),
+    delta,
+    done: Boolean(done),
+    at: Date.now(),
+  });
   if (done && delta !== undefined) {
     return messages.editMessage(botUserId, messageId, delta, { streamStatus: 'complete' });
   }

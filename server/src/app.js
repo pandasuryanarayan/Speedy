@@ -16,7 +16,7 @@ import { messagesRouter } from './modules/messages/routes.js';
 import { attachmentsRouter } from './modules/attachments/routes.js';
 import { adminRouter, reportsRouter } from './modules/moderation/routes.js';
 import { pushRouter } from './modules/notifications/routes.js';
-import { portalRouter } from './modules/providers/routes.js';
+import { portalRouter, publicProvidersRouter } from './modules/providers/routes.js';
 import { custodyRouter } from './modules/custody/routes.js';
 import { callsRouter } from './modules/calls/routes.js';
 import { botsRouter } from './modules/bots/routes.js';
@@ -34,6 +34,7 @@ function buildApiRouter() {
   api.use('/reports', reportsRouter);
   api.use('/admin', adminRouter);
   api.use('/push', pushRouter);
+  api.use('/providers', publicProvidersRouter);
   api.use('/portal', portalRouter);
   api.use('/custody', custodyRouter);
   api.use('/calls', callsRouter);

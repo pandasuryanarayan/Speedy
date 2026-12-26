@@ -154,26 +154,30 @@
 
 ---
 
-## 11. Developer Portal / Provider Control Plane (`/v1/portal`)
+## 11. Developer Portal / Provider Control Plane (`/v1/portal` & `/v1/providers`)
 
-*Layer 2 RBAC — strictly scoped to `:providerId`.*
+*Layer 2 RBAC — strictly scoped to `:providerId` (except `/v1/providers/public` and `/v1/portal/my-providers`).*
 
 | Method | Path | Min Role | Description |
 | --- | --- | --- | --- |
-| `GET` | `/v1/portal/providers/:providerId` | `provider_dev` | View provider config, limits, feature flags, push status. |
+| `GET` | `/v1/providers/public` | Public | Lists active provider slugs, names, domains, and `authMode` for Hosted Auth login dropdowns. |
+| `GET` | `/v1/portal/my-providers` | Authenticated | Returns provider workspaces the caller can access (`platform_override` for `super_admin`/`master_admin`). |
+| `GET` | `/v1/portal/providers/:providerId` | `provider_dev` | View provider config, limits, feature flags, safe `pushMeta` (never returns `vapidPrivateKey`). |
 | `PATCH` | `/v1/portal/providers/:providerId` | `provider_owner` | Update name, `authMode`, `allowedOrigins`, `webhookUrl`, `featureFlags`, `pushConfig`, `retentionDays`. |
 | `POST` | `/v1/portal/providers/:providerId/keys/rotate` | `provider_owner` | Zero-downtime dual-key rotation (old primary becomes secondary). |
 | `POST` | `/v1/portal/providers/:providerId/keys/revoke-secondary` | `provider_owner` | Revokes old secondary API key. |
+| `POST` | `/v1/portal/providers/:providerId/sandbox-key/rotate` | `provider_owner` | Rotates isolated `sk_test_...` sandbox API key (returned once). |
 | `POST` | `/v1/portal/providers/:providerId/webhook-secret/rotate` | `provider_owner` | Rotates HMAC webhook signing secret. |
 | `GET` | `/v1/portal/providers/:providerId/webhooks/deliveries` | `provider_dev` | Webhook inspector (filter by `status`). |
 | `POST` | `/v1/portal/providers/:providerId/webhooks/deliveries/:deliveryId/replay` | `provider_dev` | Replays a failed/dead-letter webhook and resets circuit breaker. |
 | `GET` | `/v1/portal/providers/:providerId/usage?days=30` | `provider_dev` | Usage rollup (MAU, messages, cross-app messages, storage bytes, webhooks). |
 | `GET` | `/v1/portal/providers/:providerId/members` | `provider_owner` | Lists provider team members. |
-| `POST` | `/v1/portal/providers/:providerId/members` | `provider_owner` | Assigns `provider_owner`, `provider_dev`, or `provider_moderator`. |
+| `POST` | `/v1/portal/providers/:providerId/members` | `provider_owner` | Assigns `provider_owner`, `provider_dev`, or `provider_moderator` by `userId` **or** global `handle`. |
 | `DELETE` | `/v1/portal/providers/:providerId/members/:userId` | `provider_owner` | Removes team member. |
+| `GET` | `/v1/portal/providers/:providerId/users?q=&limit=` | `provider_moderator` | Lists/searches users strictly within this provider. |
 | `GET` | `/v1/portal/providers/:providerId/reports` | `provider_moderator` | Lists reports scoped to this provider. |
 | `POST` | `/v1/portal/providers/:providerId/reports/:reportId/resolve` | `provider_moderator` | Resolves report scoped to this provider. |
-| `POST` | `/v1/portal/providers/:providerId/users/:userId/disable` | `provider_moderator` | Disables/enables user strictly within this provider. |
+| `POST` | `/v1/portal/providers/:providerId/users/:userId/disable` | `provider_moderator` | Disables/enables standard `user` accounts strictly within this provider. |
 | `GET` | `/v1/portal/providers/:providerId/bots` | `provider_dev` | Lists bots owned by this provider. |
 | `POST` | `/v1/portal/providers/:providerId/bots` | `provider_owner` | Creates a bot user & returns its `bot_...` API key once. |
 
@@ -194,11 +198,12 @@
 | `POST` | `/v1/admin/users/:id/disable` | `super_admin`, `master_admin` | Global ban/unban + revokes sessions & drops sockets. |
 | `PATCH` | `/v1/admin/users/:id/role` | **`master_admin` only** | Assigns Layer-1 platform role. |
 | `POST` | `/v1/admin/users/:id/disconnect` | `super_admin`, `master_admin` | Kill-switch: revokes sessions & disconnects user sockets immediately. |
+| `GET` | `/v1/admin/chats?q=&providerId=&crossProvider=&limit=` | All platform roles | Lists conversations with provider attribution (**metadata ONLY — never returns message plaintext**). |
 | `POST` | `/v1/admin/chats/:id/freeze` | `super_admin`, `master_admin` | Kill-switch: freezes/unfreezes conversation globally. |
 | `GET` | `/v1/admin/reports?status=&providerId=` | `master_admin`, `super_admin`, `compliance_officer` | Global moderation queue. |
 | `POST` | `/v1/admin/reports/:id/resolve` | `super_admin`, `master_admin` | Resolves report (`dismiss`, `remove-message`, `disable-user`). |
 | `GET` | `/v1/admin/usage?days=30` | `master_admin`, `super_admin`, `platform_support` | Cross-provider usage metrics summary. |
-| `GET` | `/v1/admin/audit-log?providerId=&action=&limit=` | `master_admin`, `super_admin`, `compliance_officer` | Hash-chained immutable audit log viewer. |
+| `GET` | `/v1/admin/audit-log?providerId=&action=&limit=` | `master_admin`, `super_admin`, `compliance_officer` | Hash-chained immutable audit log viewer (camelCase DTOs). |
 
 ---
 

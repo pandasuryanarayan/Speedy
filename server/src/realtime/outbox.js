@@ -22,13 +22,35 @@ export async function recordOutboxEvent(t, { eventType, providerId = null, chatI
 }
 
 let timer = null;
+let webhookTimer = null;
 let draining = false;
+let webhookDraining = false;
 let redisStreamClient = null;
 const handlers = new Set();
 
 export function onOutboxEvent(handler) {
   handlers.add(handler);
   return () => handlers.delete(handler);
+}
+
+async function runWebhookDrain(limit = 25) {
+  if (webhookDraining) return [];
+  webhookDraining = true;
+  try {
+    const { processPendingWebhooks } = await import('../modules/webhooks/service.js');
+    return await processPendingWebhooks(limit);
+  } catch (err) {
+    logger.warn({ err: err?.message }, 'webhook delivery drain failed');
+    return [];
+  } finally {
+    webhookDraining = false;
+  }
+}
+
+export async function drainOnce({ outboxLimit = 50, webhookLimit = 25, includeWebhooks = true } = {}) {
+  const outboxProcessed = await drainOutboxBatch(outboxLimit);
+  const webhookResults = includeWebhooks ? await runWebhookDrain(webhookLimit) : [];
+  return { outboxProcessed, webhookCount: webhookResults.length };
 }
 
 export async function drainOutboxBatch(limit = 50) {
@@ -108,12 +130,25 @@ export async function startOutboxWorker() {
     void drainOutboxBatch();
   }, config.webhooks.pollIntervalMs);
   if (timer.unref) timer.unref();
+
+  // Keep unit tests deterministic by only running background HTTP webhook sweeps outside test mode.
+  if (!config.isTest) {
+    const webhookInterval = Math.max(1000, config.webhooks.pollIntervalMs * 4);
+    webhookTimer = setInterval(() => {
+      void runWebhookDrain();
+    }, webhookInterval);
+    if (webhookTimer.unref) webhookTimer.unref();
+  }
 }
 
 export async function stopOutboxWorker() {
   if (timer) {
     clearInterval(timer);
     timer = null;
+  }
+  if (webhookTimer) {
+    clearInterval(webhookTimer);
+    webhookTimer = null;
   }
   if (redisStreamClient) {
     await redisStreamClient.quit().catch(() => {});

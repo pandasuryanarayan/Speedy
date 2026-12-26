@@ -87,6 +87,7 @@ flowchart LR
 | 🗄️ | **[Database Layer](docs/DATABASE.md)** | Pluggable SQLite/PostgreSQL adapters, full table dictionary, and horizontal scaling path |
 | 🧩 | **[SDKs & Integration Guide](docs/SDKS_AND_INTEGRATION.md)** | Headless `@speedy-chat/sdk`, mobile SDK parity specs, sandbox/BYOA onboarding, webhook verification |
 | 🛡️ | **[Security Model](docs/SECURITY.md)** | Threat model, cryptography, CSRF/CORS, rate limits, SSRF, and operational controls |
+| 🧱 | **[Security Layers & Power Matrix](docs/SECURITY_LAYERS.md)** | 6-layer concentric defense diagram, exact role power/prohibition matrix, cross-provider delivery trust flow |
 | 🐳 | **[Deployment Guide](docs/DEPLOY.md)** | Docker Compose (Postgres 16 + Redis 7 + Caddy), S3/WORM, Ed25519 keys, backups |
 | 🗺️ | **[Roadmap](docs/ROADMAP.md)** | Completed Phases 1–5 and post-2.0 enhancements (billing, E2EE, native mobile SDKs) |
 
@@ -123,7 +124,7 @@ npm test
 
 ## 🖥️ Reference Web UI vs. Headless Mode
 
-Speedy includes a built-in **Reference Demo Web App** in [`apps/reference-web/`](apps/reference-web) that dogfoods the `/v1` API and Socket.IO rail.
+Speedy includes a built-in **Reference Demo Web App** in [`apps/reference-web/`](apps/reference-web) that dogfoods the `/v1` API and Socket.IO rail — including the **Platform Admin Console**, **Provider Developer Portal**, and **full-featured end-user chat client** (cross-app requests, broadcast channels, rich messages, WebRTC calls, in-chat search, MFA, and sessions).
 
 ### 1. Testing with the Built-in UI (`SERVE_REFERENCE_APP=true`, default)
 
@@ -131,10 +132,11 @@ Open `http://localhost:3000` after running `npm run seed && npm start`, and sign
 
 | Account | Role / App | What to Test |
 | --- | --- | --- |
-| `surya@speedy.local` | `super_admin` (default) | Moderation console (Profile → Moderation), group chats, broadcast channels |
-| `master@speedy.local` | `master_admin` (default) | Root custodian account for Dual-Control legal approvals |
-| `alice@appa.chat` | `provider_owner` (App A) | Cross-app messaging (`alice@appa.chat` ↔ `bob@appb.chat`), file/image uploads, reactions, PIN lock |
-| `carol@appa.chat` | `user` (App A) | Standard Hosted Auth user experience |
+| `surya@speedy.local` | `super_admin` (default) | Platform Admin Console (overview, providers, kill-switches, metadata-only chats, custody requests, audit log) |
+| `master@speedy.local` | `master_admin` (default) | Root custodian account — approves/revokes Dual-Control legal grants & assigns Layer-1 roles |
+| `dev@speedy.local` | `compliance_officer` (default) | Chain of Custody hash verification, legal requests, global audit log & reports |
+| `alice@appa.chat` | `provider_owner` (App A) | Developer Portal (API/sandbox keys, webhooks, bots, usage, team RBAC, app moderation) + cross-app chat |
+| `carol@appa.chat` | `user` (App A) | Standard Hosted Auth user experience (requests, channels, rich cards, calls, MFA) |
 
 ### 2. Running Purely Headless (`SERVE_REFERENCE_APP=false`)
 

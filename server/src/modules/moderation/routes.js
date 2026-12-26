@@ -101,6 +101,23 @@ adminRouter.post(
   }),
 );
 
+adminRouter.get(
+  '/chats',
+  requirePlatformRole(
+    PLATFORM_ROLES.MASTER_ADMIN,
+    PLATFORM_ROLES.SUPER_ADMIN,
+    PLATFORM_ROLES.COMPLIANCE_OFFICER,
+    PLATFORM_ROLES.PLATFORM_SUPPORT,
+  ),
+  asyncHandler(async (req, res) => {
+    const q = String(req.query.q || '');
+    const providerId = req.query.providerId ? String(req.query.providerId) : null;
+    const crossProviderOnly = req.query.crossProvider === 'true' || req.query.crossProvider === '1';
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    res.json({ data: { chats: await moderation.listChatsForAdmin({ q, providerId, crossProviderOnly, limit }) } });
+  }),
+);
+
 adminRouter.post(
   '/chats/:id/freeze',
   requireAdmin,

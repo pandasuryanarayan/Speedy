@@ -71,6 +71,23 @@ const ICONS = {
   copy: '<rect x="9" y="9" width="12" height="12" rx="2.4"/><path d="M6 15H4.8A1.8 1.8 0 0 1 3 13.2V4.8A1.8 1.8 0 0 1 4.8 3h8.4A1.8 1.8 0 0 1 15 4.8V6"/>',
   clock: '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 2"/>',
   image: '<rect x="3" y="4.5" width="18" height="15" rx="2.4"/><circle cx="8.6" cy="10" r="1.6"/><path d="m4.2 17 4.6-4.2 3.4 3 3-2.6 4.6 4.2"/>',
+  server: '<rect x="3" y="4" width="18" height="6.5" rx="2"/><rect x="3" y="13.5" width="18" height="6.5" rx="2"/><path d="M7 7.2h.01M7 16.7h.01M11 7.2h6M11 16.7h6"/>',
+  code: '<path d="m8 8-4.5 4L8 16M16 8l4.5 4L16 16M13.5 5l-3 14"/>',
+  activity: '<path d="M3 12h4l2.8-7 4.4 14L17 12h4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  hash: '<path d="M4.5 9h15M4.5 15h15M10 3.5 8 20.5M16 3.5l-2 17"/>',
+  refresh: '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6l2.5 2.5M20.5 3.5v5h-5"/>',
+  phone: '<path d="M21 16.9v3a2 2 0 0 1-2.2 2 19.6 19.6 0 0 1-8.5-3 19.3 19.3 0 0 1-6-6 19.6 19.6 0 0 1-3-8.5A2 2 0 0 1 3.3 2.2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L7.3 10a16 16 0 0 0 6.7 6.7l1.2-1.2a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/>',
+  video: '<rect x="2.5" y="6" width="13.5" height="12" rx="2.4"/><path d="m16 10.5 5.5-3v9L16 13.5Z"/>',
+  zap: '<path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9Z"/>',
+  webhook: '<path d="M18 16.9a4 4 0 1 0-3-6.6M6 16.9a4 4 0 1 1 3-6.6M12 6a4 4 0 1 1 0 8M9 17h6"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 3v5M9 13h.01M15 13h.01M9.5 16.5h5"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16.5l9 5 9-5"/>',
+  megaphone: '<path d="m3 11 13-5v12L3 13v-2Z"/><path d="M16 9a3 3 0 0 1 0 6M7 13.5v4.5a1.5 1.5 0 0 0 3 0v-3.5"/>',
+  creditCard: '<rect x="2.5" y="5" width="19" height="14" rx="2.4"/><path d="M2.5 10h19"/>',
+  mapPin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
+  barChart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
 };
 
 export function icon(name, cls = '') {

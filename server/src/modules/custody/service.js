@@ -526,7 +526,22 @@ export function verifyEvidenceBundle({ bundle, signature, publicKeyPem }) {
 }
 
 export async function listExports({ limit = 50 } = {}) {
-  return all('SELECT * FROM legal_exports ORDER BY created_at DESC LIMIT ?', [limit]);
+  const rows = await all('SELECT * FROM legal_exports ORDER BY created_at DESC LIMIT ?', [limit]);
+  return rows.map((r) => ({
+    id: r.id,
+    grantId: r.grant_id,
+    exportedBy: r.exported_by,
+    chatId: r.chat_id,
+    caseReference: r.case_reference,
+    seqFrom: r.seq_from ?? null,
+    seqTo: r.seq_to ?? null,
+    bundleSha256: r.bundle_sha256,
+    signature: r.signature,
+    signingKeyId: r.signing_key_id,
+    wormStorageKey: r.worm_storage_key,
+    messageCount: Number(r.message_count || 0),
+    createdAt: r.created_at,
+  }));
 }
 
 function escapeHtml(s) {

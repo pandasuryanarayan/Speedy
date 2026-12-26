@@ -234,9 +234,19 @@ export function createRealtime(httpServer) {
     });
   });
 
+  // Helper: target both chat room and every member's user room; Socket.IO deduplicates per socket,
+  // guaranteeing delivery even if a recipient just joined from another provider before calling chat:join.
+  const fanOut = (chatId, memberIds = []) => {
+    let target = io.to(`chat:${chatId}`);
+    for (const id of memberIds) {
+      if (id) target = target.to(`user:${id}`);
+    }
+    return target;
+  };
+
   // Domain events -> socket fan-out
   bus.on(EVENTS.MESSAGE_NEW, ({ chatId, message, memberIds = [], senderId, mentions = [] }) => {
-    io.to(`chat:${chatId}`).emit('message:new', { message });
+    fanOut(chatId, memberIds).emit('message:new', { message });
 
     const offline = memberIds.filter((id) => id !== senderId && !isOnline(id));
     if (!offline.length) return;
@@ -256,17 +266,17 @@ export function createRealtime(httpServer) {
       url: '/',
     });
   });
-  bus.on(EVENTS.MESSAGE_UPDATED, ({ chatId, message }) => {
-    io.to(`chat:${chatId}`).emit('message:updated', { message });
+  bus.on(EVENTS.MESSAGE_UPDATED, ({ chatId, memberIds = [], message }) => {
+    fanOut(chatId, memberIds).emit('message:updated', { message });
   });
-  bus.on(EVENTS.MESSAGE_DELETED, ({ chatId, messageId, deletedAt }) => {
-    io.to(`chat:${chatId}`).emit('message:deleted', { chatId, messageId, deletedAt });
+  bus.on(EVENTS.MESSAGE_DELETED, ({ chatId, memberIds = [], messageId, deletedAt }) => {
+    fanOut(chatId, memberIds).emit('message:deleted', { chatId, messageId, deletedAt });
   });
   bus.on(EVENTS.MESSAGE_STREAM, (payload) => {
-    io.to(`chat:${payload.chatId}`).emit('message:stream', payload);
+    fanOut(payload.chatId, payload.memberIds || []).emit('message:stream', payload);
   });
   bus.on(EVENTS.RECEIPT_UPDATE, (payload) => {
-    io.to(`chat:${payload.chatId}`).emit('receipt:update', payload);
+    fanOut(payload.chatId, payload.userIds || []).emit('receipt:update', payload);
   });
   bus.on(EVENTS.CHAT_NEW, async ({ chatId, memberIds }) => {
     for (const memberId of memberIds) {
@@ -275,16 +285,17 @@ export function createRealtime(httpServer) {
     }
   });
   bus.on(EVENTS.CHAT_REQUEST, ({ chatId, fromUserId, toUserId }) => {
+    io.in(`user:${toUserId}`).socketsJoin(`chat:${chatId}`);
     io.to(`user:${toUserId}`).emit('chat:request', { chatId, fromUserId });
   });
   bus.on(EVENTS.CHAT_UPDATED, ({ chatId, memberIds }) => {
     for (const memberId of memberIds) {
       io.in(`user:${memberId}`).socketsJoin(`chat:${chatId}`);
     }
-    io.to(`chat:${chatId}`).emit('chat:updated', { chatId });
+    fanOut(chatId, memberIds).emit('chat:updated', { chatId });
   });
-  bus.on(EVENTS.CHAT_FROZEN, ({ chatId, frozen }) => {
-    io.to(`chat:${chatId}`).emit('chat:frozen', { chatId, frozen });
+  bus.on(EVENTS.CHAT_FROZEN, ({ chatId, frozen, memberIds = [] }) => {
+    fanOut(chatId, memberIds).emit('chat:frozen', { chatId, frozen });
   });
 
   // Kill-switch enforcement: admin suspends provider or bans user immediately.

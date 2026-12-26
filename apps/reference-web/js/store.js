@@ -3,6 +3,8 @@ const listeners = new Set();
 
 export const state = {
   user: null,
+  myProviders: [],
+  view: 'chat', // 'chat' | 'admin' | 'portal'
   chats: [],
   activeChatId: null,
   chat: null,
@@ -12,9 +14,13 @@ export const state = {
   loadingMessages: false,
   typing: new Map(), // chatId -> Set(userId)
   online: new Map(), // userId -> boolean
+  streams: new Map(), // messageId -> partial streamed text
   filter: 'all',
   query: '',
   panelOpen: false,
+  searchOpen: false,
+  searchQuery: '',
+  searchResults: null,
   replyTo: null,
   pendingAttachments: [],
   socketReady: false,

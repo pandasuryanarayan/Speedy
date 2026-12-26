@@ -98,7 +98,7 @@ export function peoplePicker({ title, confirmText = 'Start chat', excludeIds = [
     const selected = new Map();
     const chips = h('div', { class: 'selected-chips hidden' });
     const results = h('div', { class: 'modal-list' });
-    const search = h('input', { class: 'input', placeholder: 'Search by name or username', autocomplete: 'off' });
+    const search = h('input', { class: 'input', placeholder: 'Search name, username, or exact handle (alice@appa.chat)', autocomplete: 'off' });
     const confirmBtn = h('button', { class: 'btn btn-primary', text: confirmText, disabled: true });
     let lastResults = [];
     let ref;
@@ -163,7 +163,7 @@ export function peoplePicker({ title, confirmText = 'Start chat', excludeIds = [
               },
             },
             avatarEl({ id: user.id, name: user.displayName, avatarUrl: user.avatarUrl, online: user.online }, { showPresence: true }),
-            h('span', { class: 'grow' }, h('span', { class: 'name', text: user.displayName }), h('span', { class: 'sub', text: `@${user.username}` })),
+            h('span', { class: 'grow' }, h('span', { class: 'name', text: user.displayName }), h('span', { class: 'sub', text: user.globalHandle || `@${user.username}` })),
             h('span', { class: 'pick-check', html: isSelected ? icon('check') : '' }),
           );
         }),
@@ -172,8 +172,19 @@ export function peoplePicker({ title, confirmText = 'Start chat', excludeIds = [
 
     const doSearch = debounce(async (q) => {
       try {
-        const data = await api.get(`/v1/users/search?q=${encodeURIComponent(q)}&limit=20`);
-        renderResults(data.users);
+        const clean = q.replace(/^@/, '');
+        if (clean.includes('@')) {
+          const [lookupRes, searchRes] = await Promise.all([
+            api.post('/v1/users/lookup', { handles: [clean] }).catch(() => ({ users: [] })),
+            api.get(`/v1/users/search?q=${encodeURIComponent(clean)}&limit=20&scope=global`).catch(() => ({ users: [] })),
+          ]);
+          const byId = new Map();
+          for (const u of [...(lookupRes.users || []), ...(searchRes.users || [])]) byId.set(u.id, u);
+          renderResults([...byId.values()]);
+          return;
+        }
+        const data = await api.get(`/v1/users/search?q=${encodeURIComponent(clean)}&limit=20&scope=global`);
+        renderResults(data.users || []);
       } catch (err) {
         toastError(err);
       }
@@ -295,7 +306,7 @@ export function lightbox(src) {
 
 /* ------------------------------ profile ------------------------------ */
 
-export function profileModal({ state, onUpdated, onLogout, onNotifications, onSecurity, onAdmin, onTheme, themeLabel }) {
+export function profileModal({ state, onUpdated, onLogout, onNotifications, onSecurity, onAdmin, onPortal, onTheme, themeLabel }) {
   const nameInput = h('input', { class: 'input', value: state.user.displayName, maxlength: '48' });
   const aboutInput = h('input', {
     class: 'input',
@@ -306,6 +317,8 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
   const errorEl = h('span', { class: 'field-error' });
   const hero = h('div', { class: 'info-hero' });
   let ref;
+
+  const reopen = () => profileModal({ state, onUpdated, onLogout, onNotifications, onSecurity, onAdmin, onPortal, onTheme, themeLabel });
 
   const renderHero = () => {
     const avatar = avatarEl({ id: state.user.id, name: state.user.displayName, avatarUrl: state.user.avatarUrl });
@@ -333,7 +346,7 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
     hero.replaceChildren(
       avatar,
       h('h4', { text: state.user.displayName }),
-      h('p', { class: 'muted', text: `@${state.user.username}` }),
+      h('p', { class: 'muted', text: `${state.user.globalHandle || `@${state.user.username}`} · ${state.user.role}` }),
       h('label', { class: 'btn btn-sm btn-ghost' }, h('span', { html: icon('camera') }), 'Change photo', picker),
     );
   };
@@ -355,6 +368,9 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
     }
   };
 
+  const canOpenAdmin = ['master_admin', 'super_admin', 'compliance_officer', 'platform_support', 'admin'].includes(state.user.role);
+  const canOpenPortal = (state.myProviders || []).length > 0;
+
   ref = openModal({
     title: 'Your profile',
     wide: true,
@@ -374,13 +390,13 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
             h('span', { class: 'name', text: 'Appearance' }),
             h('span', { class: 'sub', text: 'Light, dark, or follow your system' }),
           ),
-          h('button', { class: 'btn btn-sm', text: themeLabel ? themeLabel() : 'System', onclick: () => { onTheme?.(); ref.close(); profileModal({ state, onUpdated, onLogout, onNotifications, onSecurity, onAdmin, onTheme, themeLabel }); } }),
+          h('button', { class: 'btn btn-sm', text: themeLabel ? themeLabel() : 'System', onclick: () => { onTheme?.(); ref.close(); reopen(); } }),
         ),
       ),
       h(
         'div',
         { class: 'info-section' },
-        h('h5', { text: 'Security' }),
+        h('h5', { text: 'Security & Consoles' }),
         h(
           'div',
           { class: 'info-row' },
@@ -400,7 +416,7 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
                 onUpdated?.(data.user);
                 toast('Email saved — check your inbox to confirm');
                 ref.close();
-                profileModal({ state, onUpdated, onLogout, onNotifications, onSecurity, onAdmin });
+                reopen();
               } catch (err) { toastError(err); }
             },
           }),
@@ -423,15 +439,26 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
           ),
           h('button', { class: 'btn btn-sm', text: 'Enable', onclick: () => onNotifications?.() }),
         ),
-        ['super_admin', 'master_admin', 'admin'].includes(state.user.role)
+        canOpenAdmin
           ? h(
               'div',
               { class: 'info-row' },
               h('span', { class: 'grow' },
-                h('span', { class: 'name', text: 'Moderation' }),
-                h('span', { class: 'sub', text: 'Reports and account controls' }),
+                h('span', { class: 'name', text: 'Platform Admin Console' }),
+                h('span', { class: 'sub', text: 'Providers, kill-switches, custody & audit log' }),
               ),
-              h('button', { class: 'btn btn-sm', text: 'Open', onclick: () => onAdmin?.() }),
+              h('button', { class: 'btn btn-sm btn-primary', text: 'Open', onclick: () => { ref.close(); onAdmin?.(); } }),
+            )
+          : null,
+        canOpenPortal
+          ? h(
+              'div',
+              { class: 'info-row' },
+              h('span', { class: 'grow' },
+                h('span', { class: 'name', text: 'Developer Portal' }),
+                h('span', { class: 'sub', text: 'API keys, webhooks, bots, usage & team RBAC' }),
+              ),
+              h('button', { class: 'btn btn-sm btn-primary', text: 'Open', onclick: () => { ref.close(); onPortal?.(); } }),
             )
           : null,
         h(
@@ -450,7 +477,6 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
           'button',
           {
             class: 'btn btn-sm',
-            style: null,
             onclick: async () => {
               try {
                 await exportMyData();
@@ -469,18 +495,19 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
             class: 'btn btn-sm btn-danger',
             onclick: async () => {
               ref.close();
-              const done = await unlockModal({
-                heading: 'Delete account',
-                message:
-                  'This permanently deletes your profile, sessions, memberships and uploaded files. Messages you sent stay in other people\u2019s conversations, without your name. This cannot be undone.',
+              const password = await passwordDialog({
+                title: 'Delete account',
+                message: 'This permanently deletes your profile, sessions, memberships and uploaded files. Enter your account password to confirm.',
                 confirmText: 'Delete my account',
-                onSubmit: async (password) => {
-                  await api.del('/v1/users/me', { password });
-                },
+                danger: true,
               });
-              if (done) {
+              if (!password) return;
+              try {
+                await api.del('/v1/users/me', { password });
                 toast('Account deleted');
                 setTimeout(() => location.reload(), 900);
+              } catch (err) {
+                toastError(err);
               }
             },
           },
@@ -496,13 +523,23 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
   });
 }
 
-/** TOTP enrolment: secret, otpauth URI, confirmation code, backup codes. */
+/** TOTP enrolment & quick link to active sessions. */
 export function securityModal({ state, onChanged }) {
   const body = h('div', { class: 'modal-lead muted', text: 'Loading…' });
   const ref = openModal({
-    title: 'Two-factor authentication',
+    title: 'My Security',
     body,
-    footer: [h('button', { class: 'btn btn-primary', text: 'Done', onclick: () => ref.close() })],
+    footer: [
+      h('button', {
+        class: 'btn btn-ghost',
+        text: 'Active sessions',
+        onclick: () => {
+          ref.close();
+          sessionsModal();
+        },
+      }),
+      h('button', { class: 'btn btn-primary', text: 'Done', onclick: () => ref.close() }),
+    ],
   });
 
   const renderState = async () => {
@@ -772,7 +809,29 @@ export async function sessionsModal() {
   const ref = openModal({
     title: 'Active sessions',
     body: [h('p', { class: 'muted', text: 'Devices signed in to your account. Revoke anything you do not recognise.' }), list],
-    footer: [h('button', { class: 'btn btn-primary', text: 'Done', onclick: () => ref.close() })],
+    footer: [
+      h('button', {
+        class: 'btn btn-danger',
+        text: 'Sign out everywhere',
+        onclick: async () => {
+          const ok = await confirmDialog({
+            title: 'Sign out everywhere',
+            message: 'Revoke all active sessions on every device including this one?',
+            confirmText: 'Sign out all',
+            danger: true,
+          });
+          if (!ok) return;
+          try {
+            await api.post('/v1/auth/logout-all', {});
+            toast('Signed out of all devices');
+            setTimeout(() => location.reload(), 500);
+          } catch (err) {
+            toastError(err);
+          }
+        },
+      }),
+      h('button', { class: 'btn btn-primary', text: 'Done', onclick: () => ref.close() }),
+    ],
   });
 
   const load = async () => {
@@ -868,12 +927,13 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
         'div',
         { class: 'info-row' },
         avatarEl({ id: m.id, name: m.displayName, avatarUrl: m.avatarUrl, online: m.online }, { showPresence: true }),
-        h('span', { class: 'grow' }, h('span', { class: 'name', text: m.displayName }), h('span', { class: 'sub', text: `@${m.username}` })),
+        h('span', { class: 'grow' }, h('span', { class: 'name', text: m.displayName }), h('span', { class: 'sub', text: m.globalHandle || `@${m.username}` })),
         m.role !== 'member' ? h('span', { class: `role-tag ${m.role}`, text: m.role }) : null,
         ...actions,
       );
     };
 
+    const isChannel = detail.type === 'channel';
     const groupAvatar = avatarEl({ id: detail.id, name: detail.title });
     groupAvatar.classList.add('xl');
 
@@ -883,9 +943,9 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
         { class: 'info-hero' },
         groupAvatar,
         h('h4', { text: detail.title }),
-        h('p', { class: 'muted', text: `${detail.members.length} members · created ${new Date(detail.createdAt).toLocaleDateString()}` }),
+        h('p', { class: 'muted', text: `${detail.members.length} ${isChannel ? 'subscribers & admins' : 'members'} · created ${new Date(detail.createdAt).toLocaleDateString()}` }),
       ),
-      h('div', { class: 'info-section' }, h('h5', { text: 'Members' }), ...detail.members.map(memberRow)),
+      h('div', { class: 'info-section' }, h('h5', { text: isChannel ? 'Subscribers & Admins' : 'Members' }), ...detail.members.map(memberRow)),
       h(
         'div',
         { class: 'info-section' },
@@ -899,17 +959,18 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
                   class: 'btn btn-sm',
                   onclick: async () => {
                     const ids = await peoplePicker({
-                      title: 'Add members',
+                      title: isChannel ? 'Add subscribers' : 'Add members',
                       confirmText: 'Add',
                       multi: true,
                       excludeIds: detail.members.map((m) => m.id),
                     });
                     if (!ids.length) return;
                     try {
-                      const data = await api.post(`/v1/chats/${detail.id}/members`, { memberIds: ids });
+                      const payload = isChannel ? { memberIds: ids, role: 'subscriber' } : { memberIds: ids };
+                      const data = await api.post(`/v1/chats/${detail.id}/members`, payload);
                       render(data.chat);
                       onChanged?.();
-                      toast('Members added');
+                      toast(isChannel ? 'Subscribers added' : 'Members added');
                     } catch (err) {
                       toastError(err);
                     }
@@ -921,10 +982,10 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
             : null,
           h('button', {
             class: 'btn btn-sm btn-danger',
-            text: 'Leave group',
+            text: isChannel ? 'Leave channel' : 'Leave group',
             onclick: async () => {
               const ok = await confirmDialog({
-                title: 'Leave group',
+                title: isChannel ? 'Leave channel' : 'Leave group',
                 message: `Leave ${detail.title}? You will stop receiving its messages.`,
                 confirmText: 'Leave',
                 danger: true,
@@ -945,16 +1006,17 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
   };
 
   render(chat);
+  const isChannelInit = chat.type === 'channel';
 
   ref = openModal({
-    title: 'Group info',
+    title: isChannelInit ? 'Channel info' : 'Group info',
     body,
     footer: [
       h('button', {
         class: 'btn',
         text: 'Rename',
         onclick: async () => {
-          const title = await promptDialog({ title: 'Rename group', label: 'Group name', value: chat.title });
+          const title = await promptDialog({ title: isChannelInit ? 'Rename channel' : 'Rename group', label: isChannelInit ? 'Channel name' : 'Group name', value: chat.title });
           if (!title) return;
           try {
             const data = await api.patch(`/v1/chats/${chat.id}`, { title });
@@ -969,3 +1031,166 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
     ],
   });
 }
+
+export function passwordDialog({ title, message, confirmText = 'Confirm', danger = false }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const input = h('input', { class: 'input', type: 'password', placeholder: 'Account password', autocomplete: 'current-password' });
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      ref.close();
+      resolve(val);
+    };
+    const submit = () => {
+      if (input.value) finish(input.value);
+    };
+    const ref = openModal({
+      title,
+      body: [h('p', { class: 'muted', text: message }), h('label', { class: 'field' }, h('span', { text: 'Password' }), input)],
+      footer: [
+        h('button', { class: 'btn btn-ghost', text: 'Cancel', onclick: () => finish(null) }),
+        h('button', { class: `btn ${danger ? 'btn-danger' : 'btn-primary'}`, text: confirmText, onclick: submit }),
+      ],
+      onClose: () => finish(null),
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submit();
+    });
+  });
+}
+
+/** Compose structured message cards (poll, payment, location, card). */
+export function richMessageModal() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      ref.close();
+      resolve(val);
+    };
+    const typeSel = h(
+      'select',
+      { class: 'select-input' },
+      h('option', { value: 'poll', text: 'Poll' }),
+      h('option', { value: 'payment', text: 'Payment Card' }),
+      h('option', { value: 'location', text: 'Location Pin' }),
+      h('option', { value: 'card', text: 'Structured Card' }),
+    );
+    const fieldsEl = h('div', { class: 'ws-form-grid' });
+    const errEl = h('span', { class: 'field-error' });
+    let inputs = {};
+
+    const renderFields = () => {
+      const t = typeSel.value;
+      errEl.textContent = '';
+      if (t === 'poll') {
+        inputs = {
+          question: h('input', { class: 'input', placeholder: 'Where should we meet?' }),
+          options: h('textarea', { class: 'textarea', placeholder: 'One option per line\nOption A\nOption B' }),
+        };
+        fieldsEl.replaceChildren(
+          h('label', { class: 'field ws-form-full' }, h('span', { text: 'Question' }), inputs.question),
+          h('label', { class: 'field ws-form-full' }, h('span', { text: 'Options (one per line)' }), inputs.options),
+        );
+      } else if (t === 'payment') {
+        inputs = {
+          amount: h('input', { class: 'input', type: 'number', placeholder: '500' }),
+          currency: h('input', { class: 'input', value: 'INR', maxlength: '6' }),
+          reference: h('input', { class: 'input', placeholder: 'TXN-2026-01' }),
+          note: h('input', { class: 'input', placeholder: 'Optional note' }),
+        };
+        fieldsEl.replaceChildren(
+          h('label', { class: 'field' }, h('span', { text: 'Amount' }), inputs.amount),
+          h('label', { class: 'field' }, h('span', { text: 'Currency' }), inputs.currency),
+          h('label', { class: 'field' }, h('span', { text: 'Reference' }), inputs.reference),
+          h('label', { class: 'field' }, h('span', { text: 'Note' }), inputs.note),
+        );
+      } else if (t === 'location') {
+        inputs = {
+          label: h('input', { class: 'input', placeholder: 'Office HQ' }),
+          lat: h('input', { class: 'input', type: 'number', step: 'any', value: '12.9716' }),
+          lng: h('input', { class: 'input', type: 'number', step: 'any', value: '77.5946' }),
+        };
+        fieldsEl.replaceChildren(
+          h('label', { class: 'field ws-form-full' }, h('span', { text: 'Label' }), inputs.label),
+          h('label', { class: 'field' }, h('span', { text: 'Latitude' }), inputs.lat),
+          h('label', { class: 'field' }, h('span', { text: 'Longitude' }), inputs.lng),
+        );
+      } else {
+        inputs = {
+          title: h('input', { class: 'input', placeholder: 'Card title' }),
+          subtitle: h('input', { class: 'input', placeholder: 'Subtitle' }),
+          description: h('textarea', { class: 'textarea', placeholder: 'Details…' }),
+        };
+        fieldsEl.replaceChildren(
+          h('label', { class: 'field ws-form-full' }, h('span', { text: 'Title' }), inputs.title),
+          h('label', { class: 'field ws-form-full' }, h('span', { text: 'Subtitle' }), inputs.subtitle),
+          h('label', { class: 'field ws-form-full' }, h('span', { text: 'Description' }), inputs.description),
+        );
+      }
+    };
+
+    typeSel.addEventListener('change', renderFields);
+    renderFields();
+
+    const submit = () => {
+      const t = typeSel.value;
+      if (t === 'poll') {
+        const question = inputs.question.value.trim();
+        const options = inputs.options.value.split('\n').map((s) => s.trim()).filter(Boolean);
+        if (!question || options.length < 2) {
+          errEl.textContent = 'Enter a question and at least 2 options.';
+          return;
+        }
+        finish({ type: 'poll', body: question, metadata: { question, options } });
+      } else if (t === 'payment') {
+        const amount = Number(inputs.amount.value);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          errEl.textContent = 'Enter a valid amount.';
+          return;
+        }
+        finish({
+          type: 'payment',
+          body: inputs.note.value.trim(),
+          metadata: { amount, currency: inputs.currency.value.trim() || 'INR', reference: inputs.reference.value.trim() || undefined },
+        });
+      } else if (t === 'location') {
+        const lat = Number(inputs.lat.value);
+        const lng = Number(inputs.lng.value);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+          errEl.textContent = 'Enter valid coordinates.';
+          return;
+        }
+        finish({
+          type: 'location',
+          body: inputs.label.value.trim() || 'Location',
+          metadata: { label: inputs.label.value.trim() || 'Shared location', lat, lng },
+        });
+      } else {
+        const title = inputs.title.value.trim();
+        if (!title) {
+          errEl.textContent = 'Enter a card title.';
+          return;
+        }
+        finish({
+          type: 'card',
+          body: title,
+          metadata: { title, subtitle: inputs.subtitle.value.trim() || undefined, description: inputs.description.value.trim() || undefined },
+        });
+      }
+    };
+
+    const ref = openModal({
+      title: 'Send Rich Message',
+      body: [h('label', { class: 'field' }, h('span', { text: 'Message type' }), typeSel), fieldsEl, errEl],
+      footer: [
+        h('button', { class: 'btn btn-ghost', text: 'Cancel', onclick: () => finish(null) }),
+        h('button', { class: 'btn btn-primary', text: 'Send', onclick: submit }),
+      ],
+      onClose: () => finish(null),
+    });
+  });
+}
+

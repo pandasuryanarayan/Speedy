@@ -199,6 +199,9 @@ export async function setUserDisabled(adminId, userId, disabled, { providerScope
     throw forbidden('Cannot manage users belonging to another provider');
   }
   const role = normalizePlatformRole(user.role);
+  if (providerScope && role !== 'user') {
+    throw forbidden('Provider moderators can only manage standard end-user accounts');
+  }
   if (['super_admin', 'master_admin'].includes(role) && disabled) {
     throw forbidden('Disable another platform administrator from the database, not the API');
   }
@@ -228,6 +231,79 @@ export async function setUserRole(actor, userId, role) {
   return { id: userId, role };
 }
 
+export async function listChatsForAdmin({ q = '', providerId = null, crossProviderOnly = false, limit = 50 } = {}) {
+  const where = [];
+  const args = [];
+  if (crossProviderOnly) {
+    where.push('c.is_cross_provider = 1');
+  }
+  if (providerId) {
+    where.push('EXISTS (SELECT 1 FROM chat_members cmf WHERE cmf.chat_id = c.id AND cmf.provider_id = ?)');
+    args.push(providerId);
+  }
+  const query = String(q || '').trim().toLowerCase();
+  if (query) {
+    const needle = `%${query}%`;
+    where.push("(LOWER(c.id) LIKE ? OR LOWER(COALESCE(c.title, '')) LIKE ? OR LOWER(COALESCE(c.description, '')) LIKE ?)");
+    args.push(needle, needle, needle);
+  }
+  args.push(Math.min(Math.max(Number(limit) || 50, 1), 200));
+
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  // Metadata only: never select or decrypt message plaintext in the admin directory.
+  const rows = await all(
+    `SELECT c.id, c.type, c.title, c.description, c.is_cross_provider, c.consent_status,
+            c.seq, c.frozen_at, c.frozen_by, c.created_at, c.updated_at
+     FROM chats c
+     ${clause}
+     ORDER BY c.updated_at DESC
+     LIMIT ?`,
+    args,
+  );
+  if (!rows.length) return [];
+
+  const chatIds = rows.map((r) => r.id);
+  const placeholders = chatIds.map(() => '?').join(',');
+  const members = await all(
+    `SELECT cm.chat_id, cm.user_id, cm.provider_id, p.domain AS provider_domain, p.name AS provider_name
+     FROM chat_members cm
+     LEFT JOIN providers p ON p.id = cm.provider_id
+     WHERE cm.chat_id IN (${placeholders})`,
+    chatIds,
+  );
+
+  const memberCountByChat = new Map();
+  const providersByChat = new Map();
+  for (const m of members) {
+    memberCountByChat.set(m.chat_id, (memberCountByChat.get(m.chat_id) || 0) + 1);
+    if (m.provider_id) {
+      if (!providersByChat.has(m.chat_id)) providersByChat.set(m.chat_id, new Map());
+      providersByChat.get(m.chat_id).set(m.provider_id, {
+        id: m.provider_id,
+        domain: m.provider_domain || null,
+        name: m.provider_name || null,
+      });
+    }
+  }
+
+  return rows.map((r) => ({
+    id: r.id,
+    type: r.type,
+    title: r.title || null,
+    description: r.description || null,
+    isCrossProvider: Boolean(r.is_cross_provider),
+    consentStatus: r.consent_status || 'accepted',
+    seq: Number(r.seq || 0),
+    frozen: Boolean(r.frozen_at),
+    frozenAt: r.frozen_at || null,
+    frozenBy: r.frozen_by || null,
+    memberCount: memberCountByChat.get(r.id) || 0,
+    providers: providersByChat.has(r.id) ? [...providersByChat.get(r.id).values()] : [],
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+}
+
 export async function setChatFrozen(adminId, chatId, frozen) {
   const chat = await get('SELECT id FROM chats WHERE id = ?', [chatId]);
   if (!chat) throw notFound('Chat not found');
@@ -238,7 +314,8 @@ export async function setChatFrozen(adminId, chatId, frozen) {
     now,
     chatId,
   ]);
-  bus.emit(EVENTS.CHAT_FROZEN, { chatId, frozen: Boolean(frozen) });
+  const memberRows = await all('SELECT user_id FROM chat_members WHERE chat_id = ?', [chatId]);
+  bus.emit(EVENTS.CHAT_FROZEN, { chatId, frozen: Boolean(frozen), memberIds: memberRows.map((m) => m.user_id) });
   await audit(frozen ? 'admin.chat_frozen' : 'admin.chat_unfrozen', { userId: adminId, meta: { chatId } });
   return { chatId, frozen: Boolean(frozen) };
 }
@@ -270,5 +347,28 @@ export async function listAuditLogs({ providerId = null, action = null, limit = 
   }
   args.push(Math.min(limit, 500));
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  return all(`SELECT * FROM audit_log ${clause} ORDER BY created_at DESC LIMIT ?`, args);
+  const rows = await all(`SELECT * FROM audit_log ${clause} ORDER BY created_at DESC LIMIT ?`, args);
+  return rows.map((r) => {
+    let meta = null;
+    if (r.meta) {
+      try {
+        meta = typeof r.meta === 'string' ? JSON.parse(r.meta) : r.meta;
+      } catch {
+        meta = r.meta;
+      }
+    }
+    return {
+      id: r.id,
+      userId: r.user_id || null,
+      providerId: r.provider_id || null,
+      actorRole: r.actor_role || null,
+      action: r.action,
+      ip: r.ip || null,
+      userAgent: r.user_agent || null,
+      meta,
+      prevHash: r.prev_hash || null,
+      entryHash: r.entry_hash || null,
+      createdAt: r.created_at,
+    };
+  });
 }

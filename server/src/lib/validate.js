@@ -123,10 +123,13 @@ export const schemas = {
       })
       .optional(),
   }),
-  addProviderMember: z.object({
-    userId: z.string().uuid(),
-    role: z.enum(['provider_owner', 'provider_dev', 'provider_moderator']),
-  }),
+  addProviderMember: z
+    .object({
+      userId: z.string().uuid().optional(),
+      handle: z.string().trim().min(3).max(160).optional(),
+      role: z.enum(['provider_owner', 'provider_dev', 'provider_moderator']),
+    })
+    .refine((v) => Boolean(v.userId || v.handle), 'Provide userId or handle'),
 
   /* ---- Users & Cross-App Discovery ---- */
   updateProfile: z

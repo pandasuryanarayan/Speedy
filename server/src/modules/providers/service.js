@@ -210,22 +210,92 @@ export async function rotateWebhookSecret(providerId, actor = {}) {
   return { providerId: existing.id, webhookSecret: secret };
 }
 
-export async function addProviderMember(providerId, userId, role, actor = {}) {
+export async function rotateSandboxKey(providerId, actor = {}) {
+  const existing = await getProvider(providerId);
+  const next = makeApiKey('sk_test');
+  await run('UPDATE providers SET sandbox_key_hash = ?, updated_at = ? WHERE id = ?', [next.hash, Date.now(), existing.id]);
+  await audit('provider.sandbox_key_rotated', { userId: actor.userId, providerId: existing.id, actorRole: actor.role, req: actor.req });
+  return {
+    providerId: existing.id,
+    sandboxKey: next.raw,
+    note: 'Store this sandbox key securely now; raw keys are hashed and will not be shown again.',
+  };
+}
+
+export async function listPublicProviders() {
+  const rows = await all(
+    `SELECT id, slug, name, domain, auth_mode, cross_provider_enabled
+     FROM providers WHERE status = 'active' ORDER BY created_at ASC`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    domain: r.domain,
+    authMode: r.auth_mode,
+    crossProviderEnabled: Boolean(r.cross_provider_enabled),
+  }));
+}
+
+export async function listMyProviders(user) {
+  if (!user) return [];
+  if (['super_admin', 'master_admin'].includes(user.role)) {
+    const rows = await all('SELECT * FROM providers ORDER BY created_at ASC');
+    return rows.map((r) => ({
+      id: r.id,
+      providerId: r.id,
+      slug: r.slug,
+      name: r.name,
+      domain: r.domain,
+      authMode: r.auth_mode,
+      status: r.status,
+      planTier: r.plan_tier,
+      role: 'platform_override',
+    }));
+  }
+  const rows = await all(
+    `SELECT p.*, pm.role AS member_role
+     FROM provider_members pm
+     JOIN providers p ON p.id = pm.provider_id
+     WHERE pm.user_id = ?
+     ORDER BY p.created_at ASC`,
+    [user.id],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    providerId: r.id,
+    slug: r.slug,
+    name: r.name,
+    domain: r.domain,
+    authMode: r.auth_mode,
+    status: r.status,
+    planTier: r.plan_tier,
+    role: r.member_role,
+  }));
+}
+
+export async function addProviderMember(providerId, userIdOrHandle, role, actor = {}) {
   const provider = await getProvider(providerId);
-  const user = await get('SELECT id, username, global_handle FROM users WHERE id = ?', [userId]);
+  let user;
+  if (typeof userIdOrHandle === 'string' && userIdOrHandle.includes('@')) {
+    const handle = userIdOrHandle.replace(/^@/, '').trim().toLowerCase();
+    user = await get('SELECT id, username, global_handle FROM users WHERE global_handle = ?', [handle]);
+  } else {
+    user = await get('SELECT id, username, global_handle FROM users WHERE id = ?', [userIdOrHandle]);
+  }
   if (!user) throw notFound('User not found');
 
   const sql = insertIgnore('provider_members', ['provider_id', 'user_id', 'role', 'created_at'], ['provider_id', 'user_id']);
-  await run(sql, [provider.id, userId, role, Date.now()]);
-  await run('UPDATE provider_members SET role = ? WHERE provider_id = ? AND user_id = ?', [role, provider.id, userId]);
+  await run(sql, [provider.id, user.id, role, Date.now()]);
+  await run('UPDATE provider_members SET role = ? WHERE provider_id = ? AND user_id = ?', [role, provider.id, user.id]);
   await audit('provider.member_assigned', {
     userId: actor.userId,
     providerId: provider.id,
     actorRole: actor.role,
     req: actor.req,
-    meta: { targetUserId: userId, role },
+    meta: { targetUserId: user.id, role },
   });
-  return { providerId: provider.id, userId, role };
+  return { providerId: provider.id, userId: user.id, globalHandle: user.global_handle, role };
 }
 
 export async function listProviderMembers(providerId) {

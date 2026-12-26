@@ -2,6 +2,8 @@
 
 Speedy 2.0 turns a single-tenant chat app into a **central, Admin-controlled messaging rail**. Independent chat providers (App A, App B, …) build their own UIs and connect to one interoperable switch under **your central administration**.
 
+> See **[Security Layers & Entity Power Matrix](SECURITY_LAYERS.md)** for the 6-layer concentric security model, exact role powers/prohibitions, and cross-provider trust boundary flow.
+
 ---
 
 ## 1. High-Level System Topology

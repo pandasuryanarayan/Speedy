@@ -45,6 +45,16 @@ export function toProviderDTO(row, { includeSecrets = false } = {}) {
     crossProviderEnabled: Boolean(row.cross_provider_enabled),
     featureFlags: safeJson(row.feature_flags, {}),
     pushConfigured: Boolean(safeJson(row.push_config, {})?.vapidPublicKey || safeJson(row.push_config, {})?.fcmProjectId),
+    pushMeta: (() => {
+      const pc = safeJson(row.push_config, {});
+      return {
+        vapidPublicKey: pc?.vapidPublicKey || '',
+        vapidSubject: pc?.vapidSubject || '',
+        fcmProjectId: pc?.fcmProjectId || '',
+        apnsTopic: pc?.apnsTopic || '',
+        hasVapidPrivateKey: Boolean(pc?.vapidPrivateKey),
+      };
+    })(),
     retentionDays: row.retention_days ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

@@ -59,7 +59,11 @@ export class SpeedyClient {
     return payload?.data ?? null;
   }
 
-  /* ---- Hosted Auth ---- */
+  /* ---- Hosted Auth, MFA & Sessions ---- */
+  getPublicProviders() {
+    return this.request('/providers/public', { auth: false });
+  }
+
   async register({ username, displayName, password, email, phoneHash }) {
     const data = await this.request('/auth/register', {
       method: 'POST',
@@ -80,6 +84,39 @@ export class SpeedyClient {
     return data;
   }
 
+  async verifyMfa({ mfaToken, code }) {
+    const data = await this.request('/auth/mfa/verify', { method: 'POST', auth: false, body: { mfaToken, code } });
+    if (data?.accessToken) this.accessToken = data.accessToken;
+    return data;
+  }
+
+  async refresh({ csrfToken } = {}) {
+    const headers = csrfToken ? { 'X-CSRF-Token': csrfToken } : {};
+    const data = await this.request('/auth/refresh', { method: 'POST', auth: false, headers });
+    if (data?.accessToken) this.accessToken = data.accessToken;
+    return data;
+  }
+
+  logout() {
+    return this.request('/auth/logout', { method: 'POST' }).finally(() => {
+      this.accessToken = null;
+    });
+  }
+
+  logoutAll() {
+    return this.request('/auth/logout-all', { method: 'POST' }).finally(() => {
+      this.accessToken = null;
+    });
+  }
+
+  listSessions() {
+    return this.request('/auth/sessions');
+  }
+
+  revokeSession(sessionId) {
+    return this.request(`/auth/sessions/${sessionId}`, { method: 'DELETE' });
+  }
+
   /* ---- BYOA (server-side only; never embed providerKey in browsers!) ---- */
   async exchangeUserToken({ externalUserId, username, displayName, about, emailHash, phoneHash, userType = 'user' }) {
     return this.request('/auth/token-exchange', {
@@ -93,7 +130,19 @@ export class SpeedyClient {
     return this.request('/auth/me');
   }
 
-  /* ---- Cross-App Discovery ---- */
+  updateProfile(patch) {
+    return this.request('/users/me', { method: 'PATCH', body: patch });
+  }
+
+  exportMyData() {
+    return this.request('/users/me/export');
+  }
+
+  deleteAccount(password) {
+    return this.request('/users/me', { method: 'DELETE', body: { password } });
+  }
+
+  /* ---- Cross-App Discovery & Blocks ---- */
   lookupUsers({ handles, phoneHashes, emailHashes }) {
     return this.request('/users/lookup', { method: 'POST', body: { handles, phoneHashes, emailHashes } });
   }
@@ -102,9 +151,29 @@ export class SpeedyClient {
     return this.request(`/users/search?q=${encodeURIComponent(q)}&scope=${scope}&limit=${limit}`);
   }
 
+  listBlocked() {
+    return this.request('/users/blocked');
+  }
+
+  blockUser(userId) {
+    return this.request(`/users/${userId}/block`, { method: 'POST', body: {} });
+  }
+
+  unblockUser(userId) {
+    return this.request(`/users/${userId}/block`, { method: 'DELETE' });
+  }
+
   /* ---- Chats & Channels ---- */
   listChats() {
     return this.request('/chats');
+  }
+
+  getChat(chatId) {
+    return this.request(`/chats/${chatId}`);
+  }
+
+  updateChat(chatId, patch) {
+    return this.request(`/chats/${chatId}`, { method: 'PATCH', body: patch });
   }
 
   startDirectChat({ userId, handle }) {
@@ -119,6 +188,26 @@ export class SpeedyClient {
     return this.request('/chats/channel', { method: 'POST', body: { title, description, subscriberIds } });
   }
 
+  leaveChat(chatId) {
+    return this.request(`/chats/${chatId}/leave`, { method: 'POST', body: {} });
+  }
+
+  pinChat(chatId, pinned) {
+    return this.request(`/chats/${chatId}/pin`, { method: 'PATCH', body: { pinned: Boolean(pinned) } });
+  }
+
+  muteChat(chatId, muted) {
+    return this.request(`/chats/${chatId}/mute`, { method: 'PATCH', body: { muted: Boolean(muted) } });
+  }
+
+  lockChat(chatId, { locked, pin }) {
+    return this.request(`/chats/${chatId}/lock`, { method: 'POST', body: { locked: Boolean(locked), pin } });
+  }
+
+  unlockChat(chatId, pin) {
+    return this.request(`/chats/${chatId}/unlock`, { method: 'POST', body: { pin } });
+  }
+
   acceptRequest(chatId) {
     return this.request(`/chats/${chatId}/accept`, { method: 'POST' });
   }
@@ -128,11 +217,12 @@ export class SpeedyClient {
   }
 
   /* ---- Messages & Sequence Catch-Up Sync ---- */
-  async listMessages(chatId, { before, afterSeq, limit = 40 } = {}) {
+  async listMessages(chatId, { before, afterSeq, limit = 40, unlockToken } = {}) {
     const qs = new URLSearchParams({ limit: String(limit) });
     if (before != null) qs.set('before', String(before));
     if (afterSeq != null) qs.set('after_seq', String(afterSeq));
-    const data = await this.request(`/chats/${chatId}/messages?${qs.toString()}`);
+    const headers = unlockToken ? { 'X-Chat-Unlock': unlockToken } : {};
+    const data = await this.request(`/chats/${chatId}/messages?${qs.toString()}`, { headers });
     for (const msg of data?.messages || []) {
       this.syncCache.setLastSeq(chatId, msg.seq);
     }
@@ -144,10 +234,37 @@ export class SpeedyClient {
     return this.listMessages(chatId, { afterSeq: this.syncCache.getLastSeq(chatId), limit });
   }
 
-  async sendMessage(chatId, payload) {
-    const data = await this.request(`/chats/${chatId}/messages`, { method: 'POST', body: payload });
+  searchMessages(chatId, q, { unlockToken } = {}) {
+    const headers = unlockToken ? { 'X-Chat-Unlock': unlockToken } : {};
+    return this.request(`/chats/${chatId}/search?q=${encodeURIComponent(q)}`, { headers });
+  }
+
+  listMedia(chatId, { type = 'image', limit = 60, unlockToken } = {}) {
+    const headers = unlockToken ? { 'X-Chat-Unlock': unlockToken } : {};
+    return this.request(`/chats/${chatId}/media?type=${encodeURIComponent(type)}&limit=${limit}`, { headers });
+  }
+
+  async sendMessage(chatId, payload, { unlockToken } = {}) {
+    const headers = unlockToken ? { 'X-Chat-Unlock': unlockToken } : {};
+    const data = await this.request(`/chats/${chatId}/messages`, { method: 'POST', body: payload, headers });
     if (data?.message?.seq) this.syncCache.setLastSeq(chatId, data.message.seq);
     return data.message;
+  }
+
+  editMessage(messageId, body, { metadata, streamStatus } = {}) {
+    return this.request(`/messages/${messageId}`, { method: 'PATCH', body: { body, metadata, streamStatus } });
+  }
+
+  deleteMessage(messageId) {
+    return this.request(`/messages/${messageId}`, { method: 'DELETE' });
+  }
+
+  hideMessage(messageId) {
+    return this.request(`/messages/${messageId}/hide`, { method: 'POST', body: {} });
+  }
+
+  react(messageId, emoji) {
+    return this.request(`/messages/${messageId}/reactions`, { method: 'POST', body: { emoji } });
   }
 
   sendOrQueue(chatId, payload) {
@@ -166,6 +283,11 @@ export class SpeedyClient {
     return this.request(`/chats/${chatId}/read`, { method: 'POST', body: { seq } });
   }
 
+  /* ---- Reports & Safety ---- */
+  reportMessage({ messageId, reason, details }) {
+    return this.request('/reports', { method: 'POST', body: { messageId, reason, details } });
+  }
+
   /* ---- Calls ---- */
   getIceServers() {
     return this.request('/calls/ice-servers');
@@ -173,6 +295,14 @@ export class SpeedyClient {
 
   startCall(chatId, callType = 'audio') {
     return this.request('/calls', { method: 'POST', body: { chatId, callType } });
+  }
+
+  updateCallStatus(callId, status) {
+    return this.request(`/calls/${callId}/status`, { method: 'POST', body: { status } });
+  }
+
+  listCallHistory(chatId) {
+    return this.request(`/calls/chats/${chatId}`);
   }
 }
 

@@ -5,12 +5,15 @@ import { createAuthView } from './ui/auth.js';
 import { createSidebar } from './ui/sidebar.js';
 import { createChatPane } from './ui/chat.js';
 import { createInfoPanel } from './ui/info.js';
+import { createAdminConsole } from './ui/admin.js';
+import { createDeveloperPortal } from './ui/portal.js';
 import {
   profileModal, peoplePicker, promptDialog, confirmDialog, groupInfoModal,
-  anyModalOpen, unlockModal, securityModal, adminModal, reportModal, galleryModal, lightbox,
+  anyModalOpen, unlockModal, securityModal, reportModal, galleryModal, lightbox,
+  richMessageModal,
 } from './ui/modals.js';
 import { toast, toastError } from './ui/toast.js';
-import { connectSocket, emitAsync } from './socket.js';
+import { connectSocket, emitAsync, getSocket } from './socket.js';
 import * as outbox from './queue.js';
 import * as theme from './theme.js';
 import * as notify from './notify.js';
@@ -23,11 +26,14 @@ let chatPane;
 let infoPanel;
 let shell;
 let subscribed = false;
+let callOverlay = null;
+let callState = null;
 
 /* ------------------------------- auth ------------------------------- */
 function showAuth() {
+  endCall({ notifyPeer: false });
   localStorage.removeItem(LAST_CHAT_KEY);
-  setState({ user: null, chats: [], chat: null, messages: [], activeChatId: null });
+  setState({ user: null, myProviders: [], view: 'chat', chats: [], chat: null, messages: [], activeChatId: null });
   document.title = 'Speedy';
   const view = createAuthView({
     onAuthenticated: async (user) => {
@@ -40,18 +46,71 @@ function showAuth() {
 }
 
 async function logout() {
+  endCall({ notifyPeer: false });
   try {
     await api.logout();
   } catch {
     /* ignore */
   }
   try {
-    (await import('./socket.js')).getSocket()?.disconnect();
+    getSocket()?.disconnect();
   } catch {
     /* ignore */
   }
   setAccessToken(null);
   location.reload();
+}
+
+/* ----------------------------- workspace views ----------------------------- */
+function openAdminConsole() {
+  setState({ view: 'admin' }, { silent: true });
+  const adminView = createAdminConsole({
+    state,
+    onBackToChat: returnToChat,
+    onOpenPortal: openDeveloperPortal,
+    onOpenSecurity: () => securityModal({ state, onChanged: refreshMe }),
+    onToggleTheme: cycleTheme,
+    themeLabel: theme.label,
+  });
+  root.replaceChildren(adminView.el);
+}
+
+function openDeveloperPortal() {
+  setState({ view: 'portal' }, { silent: true });
+  const portalView = createDeveloperPortal({
+    state,
+    onBackToChat: returnToChat,
+    onOpenAdmin: openAdminConsole,
+    onOpenSecurity: () => securityModal({ state, onChanged: refreshMe }),
+    onToggleTheme: cycleTheme,
+    themeLabel: theme.label,
+  });
+  root.replaceChildren(portalView.el);
+}
+
+async function returnToChat() {
+  setState({ view: 'chat' }, { silent: true });
+  root.replaceChildren(shell);
+  render(state);
+  await refreshChats();
+}
+
+async function refreshMe() {
+  try {
+    const d = await api.get('/v1/auth/me');
+    setState({ user: d.user });
+  } catch {
+    /* ignore */
+  }
+}
+
+async function loadMyProviders() {
+  try {
+    const data = await api.get('/v1/portal/my-providers');
+    setState({ myProviders: data.providers || [] });
+  } catch {
+    setState({ myProviders: [] });
+  }
 }
 
 /* ------------------------------- shell ------------------------------- */
@@ -60,9 +119,12 @@ function buildShell() {
     onSelectChat: openChat,
     onNewChat: newChat,
     onNewGroup: newGroup,
+    onNewChannel: newChannel,
     onProfile: openProfile,
     onFilter: (filter) => setState({ filter }),
     onSearch: (query) => setState({ query }),
+    onOpenAdmin: openAdminConsole,
+    onOpenPortal: openDeveloperPortal,
   });
 
   chatPane = createChatPane({
@@ -93,6 +155,12 @@ function buildShell() {
     onCancelAttachment: (index) => setState({ pendingAttachments: (state.pendingAttachments || []).filter((_, i) => i !== index) }),
     onNewChat: newChat,
     onNotify: (message, type) => toast(message, { type }),
+    onAcceptRequest: (chatId) => respondToRequest(chatId, true),
+    onRejectRequest: (chatId) => respondToRequest(chatId, false),
+    onToggleSearch: () => setState({ searchOpen: !state.searchOpen, searchResults: null, searchQuery: '' }),
+    onSearchMessages: searchInChat,
+    onOpenRichMessage: openRichMessage,
+    onStartCall: (callType) => startOutgoingCall(callType),
   });
 
   infoPanel = createInfoPanel({
@@ -107,8 +175,9 @@ function buildShell() {
     onUnblocked: (chatId) => refreshChatDetail(chatId),
     onPin: togglePin,
     onLock: toggleLock,
+    onGallery: openGallery,
     onManage: () => {
-      if (state.chat?.type === 'group') {
+      if (state.chat?.type === 'group' || state.chat?.type === 'channel') {
         groupInfoModal({
           chat: state.chat,
           me: state.user,
@@ -136,6 +205,7 @@ function buildShell() {
 }
 
 function render(current) {
+  if (current.view !== 'chat') return;
   sidebar?.update(current);
   chatPane?.update(current);
   infoPanel?.render(current);
@@ -163,13 +233,13 @@ const chatHeaders = (chatId) => {
   return token ? { 'X-Chat-Unlock': token } : {};
 };
 
-/** A locked chat needs the PIN before anything is fetched. */
+/** A locked chat needs the 4-6 digit PIN before messages are fetched. */
 async function ensureUnlocked(chat) {
   if (!chat.locked || state.unlocks.has(chat.id)) return true;
   return unlockModal({
     title: chat.title,
-    onSubmit: async (password) => {
-      const res = await api.post(`/v1/chats/${chat.id}/unlock`, { password });
+    onSubmit: async (pin) => {
+      const res = await api.post(`/v1/chats/${chat.id}/unlock`, { pin });
       if (res.unlockToken) state.unlocks.set(chat.id, res.unlockToken);
     },
   });
@@ -189,6 +259,9 @@ async function openChat(chatId, { keepScroll = false } = {}) {
       cursor: page.nextCursor,
       replyTo: null,
       pendingAttachments: [],
+      searchOpen: false,
+      searchQuery: '',
+      searchResults: null,
     });
     localStorage.setItem(LAST_CHAT_KEY, chatId);
     window.__speedySocket?.emit('chat:join', { chatId });
@@ -203,8 +276,33 @@ async function openChat(chatId, { keepScroll = false } = {}) {
   }
 }
 
+/** Catch-up sync after socket reconnect using `after_seq` so no messages are missed. */
+async function syncActiveChat() {
+  const chatId = state.activeChatId;
+  if (!chatId || !state.messages.length) return;
+  const maxSeq = state.messages
+    .filter((m) => Number.isFinite(m.seq) && m.seq < Number.MAX_SAFE_INTEGER - 10)
+    .reduce((max, m) => Math.max(max, m.seq), 0);
+  if (!maxSeq) return;
+  try {
+    const page = await api.get(`/v1/chats/${chatId}/messages?after_seq=${maxSeq}&limit=100`, {
+      headers: chatHeaders(chatId),
+    });
+    if (page.messages?.length) {
+      const existing = new Set(state.messages.map((m) => m.id));
+      const added = page.messages.filter((m) => !existing.has(m.id));
+      if (added.length) {
+        setState({ messages: [...state.messages, ...added].sort((a, b) => a.seq - b.seq) });
+        markRead();
+      }
+    }
+  } catch {
+    /* ignore transient sync failures */
+  }
+}
+
 function closeChat() {
-  setState({ activeChatId: null, chat: null, messages: [], panelOpen: false });
+  setState({ activeChatId: null, chat: null, messages: [], panelOpen: false, searchOpen: false, searchResults: null });
   localStorage.removeItem(LAST_CHAT_KEY);
 }
 
@@ -228,6 +326,19 @@ async function loadOlder() {
   }
 }
 
+async function searchInChat(q) {
+  if (!state.activeChatId) return;
+  if (!q) return setState({ searchQuery: '', searchResults: null });
+  try {
+    const data = await api.get(`/v1/chats/${state.activeChatId}/search?q=${encodeURIComponent(q)}`, {
+      headers: chatHeaders(state.activeChatId),
+    });
+    setState({ searchQuery: q, searchResults: data.messages || [] });
+  } catch (err) {
+    toastError(err);
+  }
+}
+
 function markRead() {
   const socket = window.__speedySocket;
   const last = [...state.messages].reverse().find((m) => m.sender?.id !== state.user?.id);
@@ -236,11 +347,6 @@ function markRead() {
 }
 
 /* ------------------------------- actions ------------------------------- */
-/**
- * Several files are allowed per pick, but each is sent as its own message, one
- * after another - the same thing WhatsApp does - so the composer clears and the
- * conversation stays readable.
- */
 async function sendMessage({ text, attachments = [] }) {
   const chatId = state.activeChatId;
   if (!chatId) return;
@@ -255,16 +361,25 @@ async function sendMessage({ text, attachments = [] }) {
   }
 }
 
-async function sendOne({ text, attachment, replyTo }) {
+async function openRichMessage() {
+  if (!state.activeChatId) return;
+  const spec = await richMessageModal();
+  if (!spec) return;
+  await sendOne({ type: spec.type, text: spec.body || '', metadata: spec.metadata, replyTo: state.replyTo });
+  setState({ replyTo: null });
+}
+
+async function sendOne({ text, attachment, replyTo, type: explicitType, metadata }) {
   const chatId = state.activeChatId;
   if (!chatId) return;
   const clientId = crypto.randomUUID();
-  const type = attachment ? (attachment.isImage ? 'image' : 'file') : 'text';
+  const type = explicitType || (attachment ? (attachment.isImage ? 'image' : 'file') : 'text');
   const payload = {
     chatId,
     clientId,
     type,
     body: text || undefined,
+    metadata: metadata || undefined,
     attachmentId: attachment?.id,
     replyToId: replyTo?.id,
     unlock: state.unlocks.get(chatId),
@@ -277,6 +392,7 @@ async function sendOne({ text, attachment, replyTo }) {
     seq: Number.MAX_SAFE_INTEGER - 1,
     type,
     body: text || '',
+    metadata: metadata || null,
     createdAt: Date.now(),
     editedAt: null,
     deletedAt: null,
@@ -299,8 +415,6 @@ async function sendOne({ text, attachment, replyTo }) {
   }
 
   if (result.retryable) {
-    // Keep it on screen as "waiting", park it in the outbox and let the
-    // reconnect handler replay it.
     outbox.enqueue(payload);
     setState({
       messages: state.messages.map((m) => (m.clientId === clientId ? { ...m, pending: true } : m)),
@@ -313,17 +427,12 @@ async function sendOne({ text, attachment, replyTo }) {
   toast(result.error?.message || 'Message failed to send', { type: 'error' });
 }
 
-/**
- * One attempt at delivery. The socket is preferred; REST is the fallback when
- * the socket is down but the network is up.
- */
 async function deliver(payload) {
   const socketResult = await emitAsync('message:send', payload);
   if (socketResult.ok) return socketResult;
 
   const code = socketResult.error?.code;
   if (code !== 'offline' && code !== 'timeout') {
-    // A real rejection (validation, permissions, locked chat) - retrying is pointless.
     return { ok: false, retryable: false, error: socketResult.error };
   }
 
@@ -338,7 +447,6 @@ async function deliver(payload) {
   }
 }
 
-/** Replays the outbox in order; called on reconnect and on `online`. */
 let flushing = false;
 async function flushOutbox() {
   if (flushing || !outbox.size()) return;
@@ -364,7 +472,7 @@ async function flushOutbox() {
         });
         toast('A queued message could not be delivered', { type: 'error' });
       }
-      break; // still offline - stop and wait for the next reconnect
+      break;
     }
   } finally {
     flushing = false;
@@ -454,6 +562,9 @@ async function onAttach(files) {
 
 function upsertMessage(message) {
   if (!message || message.chatId !== state.activeChatId) return;
+  if (state.streams.has(message.id) && message.streamStatus !== 'streaming') {
+    state.streams.delete(message.id);
+  }
   const exists = state.messages.some((m) => m.id === message.id);
   setState({
     messages: exists ? state.messages.map((m) => (m.id === message.id ? message : m)) : [...state.messages, message],
@@ -481,6 +592,35 @@ async function newGroup() {
     const data = await api.post('/v1/chats/group', { title, memberIds: ids });
     await refreshChats();
     await openChat(data.chat.id);
+  } catch (err) {
+    toastError(err);
+  }
+}
+
+async function newChannel() {
+  const title = await promptDialog({ title: 'New broadcast channel', label: 'Channel name', placeholder: 'Product Updates', confirmText: 'Next' });
+  if (!title) return;
+  const description = await promptDialog({ title: 'Channel description', label: 'Short description (optional)', value: 'Broadcast announcements', placeholder: 'News and updates', confirmText: 'Add subscribers', maxLength: 240 });
+  const ids = await peoplePicker({ title: `Invite subscribers to “${title}”`, confirmText: 'Create channel', multi: true });
+  try {
+    const data = await api.post('/v1/chats/channel', { title, description: description || undefined, subscriberIds: ids });
+    await refreshChats();
+    await openChat(data.chat.id);
+  } catch (err) {
+    toastError(err);
+  }
+}
+
+async function respondToRequest(chatId, accept) {
+  try {
+    await api.post(`/v1/chats/${chatId}/${accept ? 'accept' : 'reject'}`, {});
+    toast(accept ? 'Message request accepted' : 'Message request rejected');
+    await refreshChats();
+    if (accept) {
+      await refreshChatDetail(chatId);
+    } else {
+      closeChat();
+    }
   } catch (err) {
     toastError(err);
   }
@@ -521,12 +661,11 @@ async function togglePin(chat) {
 async function toggleLock(chat) {
   try {
     if (!chat.locked) {
-      // The first lock on this account chooses a PIN; later locks reuse it.
       if (!state.user.pinSet) {
         const created = await unlockModal({
           heading: 'Lock chat',
           title: chat.title,
-          message: `Choose a PIN of 4 to 6 digits. You will need it to open “${chat.title}” again — it is separate from your account password.`,
+          message: `Choose a PIN of 4 to 6 digits to lock “${chat.title}”.`,
           confirmText: 'Lock chat',
           onSubmit: async (pin) => {
             const data = await api.post(`/v1/chats/${chat.id}/lock`, { locked: true, pin });
@@ -615,9 +754,6 @@ async function enableNotifications() {
     return;
   }
   toast('Notifications enabled for this browser');
-
-  // If the instance also has Web Push configured, subscribe so messages still
-  // arrive when the tab is closed.
   try {
     const { enabled, publicKey } = await api.get('/v1/push/key');
     if (!enabled || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
@@ -629,7 +765,7 @@ async function enableNotifications() {
     }));
     await api.post('/v1/push/subscribe', { subscription: subscription.toJSON() });
   } catch {
-    /* local notifications still work without push */
+    /* local notifications still work */
   }
 }
 
@@ -648,16 +784,14 @@ function openProfile() {
     onLogout: logout,
     onSecurity: () => {
       document.querySelector('.modal-backdrop')?.remove();
-      securityModal({ state, onChanged: () => api.get('/v1/auth/me').then((d) => setState({ user: d.user })).catch(() => {}) });
+      securityModal({ state, onChanged: refreshMe });
     },
     onNotifications: () => {
       document.querySelector('.modal-backdrop')?.remove();
       enableNotifications();
     },
-    onAdmin: () => {
-      document.querySelector('.modal-backdrop')?.remove();
-      adminModal({ state });
-    },
+    onAdmin: openAdminConsole,
+    onPortal: openDeveloperPortal,
     onTheme: cycleTheme,
     themeLabel: theme.label,
   });
@@ -668,13 +802,97 @@ function openInfo() {
   setState({ panelOpen: !state.panelOpen });
 }
 
+/* ------------------------------- WebRTC calls ------------------------------- */
+function renderCallOverlay(title, statusText, { incoming = false, hasVideo = false, onAccept, onHangup, localStream, remoteStream }) {
+  callOverlay?.remove();
+  const remoteVideo = h('video', { class: 'call-video', autoplay: 'true', playsinline: 'true' });
+  const localVideo = h('video', { class: 'call-video local', autoplay: 'true', playsinline: 'true', muted: 'true' });
+  if (remoteStream) remoteVideo.srcObject = remoteStream;
+  if (localStream) localVideo.srcObject = localStream;
+
+  callOverlay = h(
+    'div',
+    { class: 'call-overlay', role: 'dialog', 'aria-label': 'Active call' },
+    h('strong', { text: title }),
+    h('span', { class: 'small muted', text: statusText }),
+    hasVideo ? h('div', { class: 'call-videos' }, remoteVideo, localVideo) : remoteVideo,
+    h(
+      'div',
+      { class: 'call-actions' },
+      incoming ? h('button', { type: 'button', class: 'btn btn-sm btn-primary', text: 'Accept', onclick: onAccept }) : null,
+      h('button', { type: 'button', class: 'btn btn-sm btn-danger', text: incoming ? 'Decline' : 'Hang up', onclick: onHangup }),
+    ),
+  );
+  if (!hasVideo) remoteVideo.classList.add('sr-only');
+  document.body.append(callOverlay);
+}
+
+async function createPeerConnection(chatId, callId, targetUserId, callType) {
+  const iceData = await api.get('/v1/calls/ice-servers');
+  const pc = new RTCPeerConnection({ iceServers: iceData.iceServers || [] });
+  const localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: callType === 'video' });
+  const remoteStream = new MediaStream();
+  localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+  pc.ontrack = (e) => e.streams[0]?.getTracks().forEach((t) => remoteStream.addTrack(t));
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      getSocket()?.emit('call:ice', { chatId, callId, targetUserId, data: e.candidate });
+    }
+  };
+  return { pc, localStream, remoteStream };
+}
+
+async function startOutgoingCall(callType) {
+  if (!state.chat || state.chat.type !== 'direct' || !state.chat.peer) return;
+  if (callState) return toast('Already in a call', { type: 'error' });
+  try {
+    const res = await api.post('/v1/calls', { chatId: state.chat.id, callType });
+    const call = res.call;
+    const targetUserId = state.chat.peer.id;
+    const { pc, localStream, remoteStream } = await createPeerConnection(state.chat.id, call.id, targetUserId, callType);
+    callState = { id: call.id, chatId: state.chat.id, peerId: targetUserId, callType, pc, localStream, remoteStream };
+    renderCallOverlay(state.chat.title, `Calling (${callType})…`, { hasVideo: callType === 'video', localStream, remoteStream, onHangup: () => endCall({ notifyPeer: true }) });
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    getSocket()?.emit('call:offer', { chatId: state.chat.id, callId: call.id, targetUserId, data: { sdp: offer, callType } });
+  } catch (err) {
+    endCall({ notifyPeer: false });
+    toastError(err);
+  }
+}
+
+async function endCall({ notifyPeer = false } = {}) {
+  if (!callState) {
+    callOverlay?.remove();
+    callOverlay = null;
+    return;
+  }
+  const active = callState;
+  callState = null;
+  if (notifyPeer) {
+    getSocket()?.emit('call:hangup', { chatId: active.chatId, callId: active.id, targetUserId: active.peerId });
+  }
+  try {
+    active.localStream?.getTracks().forEach((t) => t.stop());
+    active.pc?.close();
+    if (active.id) await api.post(`/v1/calls/${active.id}/status`, { status: 'ended' }).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+  callOverlay?.remove();
+  callOverlay = null;
+}
+
 /* ------------------------------- socket ------------------------------- */
 function wireSocket(socket) {
   window.__speedySocket = socket;
 
   socket.on('connect', () => {
     setState({ socketReady: true });
-    if (state.activeChatId) socket.emit('chat:join', { chatId: state.activeChatId });
+    if (state.activeChatId) {
+      socket.emit('chat:join', { chatId: state.activeChatId });
+      void syncActiveChat();
+    }
     flushOutbox();
   });
   socket.on('disconnect', () => setState({ socketReady: false }));
@@ -685,18 +903,9 @@ function wireSocket(socket) {
       else upsertMessage(message);
       if (message.sender?.id !== state.user.id) markRead();
     } else if (message.sender?.id !== state.user.id) {
-      // A message in another conversation: raise a browser notification if the
-      // tab is in the background and the user allowed it.
       notify.notify({
         title: message.sender?.displayName || 'New message',
-        body:
-          message.type === 'text'
-            ? String(message.body || '').slice(0, 120)
-            : message.type === 'image'
-              ? 'Photo'
-              : message.type === 'file'
-                ? 'Attachment'
-                : 'New message',
+        body: message.type === 'text' ? String(message.body || '').slice(0, 120) : message.type === 'image' ? 'Photo' : message.type === 'file' ? 'Attachment' : 'New message',
         onClick: () => openChat(message.chatId),
       });
     }
@@ -705,11 +914,16 @@ function wireSocket(socket) {
 
   socket.on('message:updated', ({ message }) => upsertMessage(message));
 
+  socket.on('message:stream', ({ chatId, messageId, delta, done }) => {
+    if (chatId !== state.activeChatId || !messageId) return;
+    if (done) state.streams.delete(messageId);
+    else state.streams.set(messageId, (state.streams.get(messageId) || '') + (delta || ''));
+    emit();
+  });
+
   socket.on('message:deleted', ({ chatId, messageId, deletedAt }) => {
     if (chatId !== state.activeChatId) return;
-    setState({
-      messages: state.messages.map((m) => (m.id === messageId ? { ...m, deletedAt, body: '', attachment: null } : m)),
-    });
+    setState({ messages: state.messages.map((m) => (m.id === messageId ? { ...m, deletedAt, body: '', attachment: null } : m)) });
   });
 
   socket.on('receipt:update', ({ chatId, seq, readAt }) => {
@@ -730,8 +944,8 @@ function wireSocket(socket) {
     state.typing.set(chatId, set);
     emit();
     if (isTyping) {
-      clearTimeout(socket.__typingTimers?.[`${chatId}:${userId}`]);
       socket.__typingTimers = socket.__typingTimers || {};
+      clearTimeout(socket.__typingTimers[`${chatId}:${userId}`]);
       socket.__typingTimers[`${chatId}:${userId}`] = setTimeout(() => {
         const next = new Set(state.typing.get(chatId) || []);
         next.delete(userId);
@@ -743,10 +957,7 @@ function wireSocket(socket) {
 
   socket.on('presence', ({ userId, online, lastSeenAt }) => {
     state.online.set(userId, online);
-    const chats = state.chats.map((c) => {
-      if (c.type === 'direct' && c.peer?.id === userId) return { ...c, peer: { ...c.peer, online, lastSeenAt } };
-      return c;
-    });
+    const chats = state.chats.map((c) => (c.type === 'direct' && c.peer?.id === userId ? { ...c, peer: { ...c.peer, online, lastSeenAt } } : c));
     let chat = state.chat;
     if (chat) {
       if (chat.type === 'direct' && chat.peer?.id === userId) chat = { ...chat, peer: { ...chat.peer, online, lastSeenAt } };
@@ -756,24 +967,106 @@ function wireSocket(socket) {
   });
 
   socket.on('chat:new', () => refreshChats());
+  socket.on('chat:request', () => {
+    toast('New cross-provider message request');
+    refreshChats();
+  });
+  socket.on('chat:frozen', ({ chatId, frozen }) => {
+    toast(frozen ? 'A conversation was frozen by Platform Admin' : 'A conversation was unfrozen', { type: frozen ? 'error' : 'info' });
+    setState({
+      chats: state.chats.map((c) => (c.id === chatId ? { ...c, frozen } : c)),
+      chat: state.chat?.id === chatId ? { ...state.chat, frozen } : state.chat,
+    });
+  });
   socket.on('chat:updated', () => {
     refreshChats();
     if (state.activeChatId) {
-      api
-        .get(`/v1/chats/${state.activeChatId}`)
-        .then((data) => setState({ chat: data.chat }))
-        .catch(() => {});
+      api.get(`/v1/chats/${state.activeChatId}`).then((data) => setState({ chat: data.chat })).catch(() => {});
+    }
+  });
+
+  socket.on('session:revoked', () => {
+    toast('Your session was revoked by an administrator', { type: 'error' });
+    setAccessToken(null);
+    showAuth();
+  });
+  socket.on('provider:suspended', () => {
+    toast('Your provider app has been suspended by Platform Administration', { type: 'error' });
+    setAccessToken(null);
+    showAuth();
+  });
+  socket.on('server:reconnect', ({ retryAfterMs }) => {
+    toast(`Server restarting — reconnecting in ~${Math.round((retryAfterMs || 3000) / 1000)}s`);
+  });
+
+  // WebRTC incoming signaling
+  socket.on('call:offer', ({ chatId, callId, fromUserId, data }) => {
+    const callType = data?.callType || 'audio';
+    const chatTitle = state.chats.find((c) => c.id === chatId)?.title || 'Incoming call';
+    renderCallOverlay(chatTitle, `Incoming ${callType} call`, {
+      incoming: true,
+      hasVideo: callType === 'video',
+      onHangup: () => {
+        socket.emit('call:hangup', { chatId, callId, targetUserId: fromUserId });
+        endCall({ notifyPeer: false });
+      },
+      onAccept: async () => {
+        try {
+          const { pc, localStream, remoteStream } = await createPeerConnection(chatId, callId, fromUserId, callType);
+          callState = { id: callId, chatId, peerId: fromUserId, callType, pc, localStream, remoteStream };
+          await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('call:answer', { chatId, callId, targetUserId: fromUserId, data: answer });
+          await api.post(`/v1/calls/${callId}/status`, { status: 'active' }).catch(() => {});
+          renderCallOverlay(chatTitle, `In ${callType} call`, { hasVideo: callType === 'video', localStream, remoteStream, onHangup: () => endCall({ notifyPeer: true }) });
+        } catch (err) {
+          endCall({ notifyPeer: true });
+          toastError(err);
+        }
+      },
+    });
+  });
+
+  socket.on('call:answer', async ({ callId, data }) => {
+    if (!callState || callState.id !== callId || !data) return;
+    try {
+      await callState.pc.setRemoteDescription(new RTCSessionDescription(data));
+      renderCallOverlay(state.chat?.title || 'Call', `Connected (${callState.callType})`, {
+        hasVideo: callState.callType === 'video',
+        localStream: callState.localStream,
+        remoteStream: callState.remoteStream,
+        onHangup: () => endCall({ notifyPeer: true }),
+      });
+    } catch {
+      endCall({ notifyPeer: false });
+    }
+  });
+
+  socket.on('call:ice', async ({ callId, data }) => {
+    if (!callState || callState.id !== callId || !data) return;
+    try {
+      await callState.pc.addIceCandidate(new RTCIceCandidate(data));
+    } catch {
+      /* ignore */
+    }
+  });
+
+  socket.on('call:hangup', ({ callId }) => {
+    if (callState?.id === callId || callOverlay) {
+      toast('Call ended');
+      endCall({ notifyPeer: false });
     }
   });
 }
 
 /* ------------------------------- boot ------------------------------- */
 async function startApp(user) {
-  setState({ user });
+  setState({ user, view: 'chat' });
   buildShell();
   const socket = connectSocket();
   wireSocket(socket);
-  await refreshChats();
+  await Promise.all([refreshChats(), loadMyProviders()]);
   if (outbox.size()) {
     toast(`${outbox.size()} message${outbox.size() === 1 ? '' : 's'} waiting to send`, { timeout: 4000 });
     flushOutbox();
@@ -796,10 +1089,12 @@ async function boot() {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (state.view !== 'chat') return;
   const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
   if (e.key === 'Escape') {
     if (anyModalOpen()) return;
-    if (state.panelOpen) setState({ panelOpen: false });
+    if (state.searchOpen) setState({ searchOpen: false, searchResults: null });
+    else if (state.panelOpen) setState({ panelOpen: false });
     else if (state.replyTo) setState({ replyTo: null });
     else if (state.activeChatId && window.innerWidth <= 860) closeChat();
   }

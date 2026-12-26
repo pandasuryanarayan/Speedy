@@ -18,8 +18,24 @@ import * as bots from '../bots/service.js';
  * Strictly scoped to `:providerId`; providers can never read another provider's
  * data or override platform-level connection/kill-switch rules.
  */
+export const publicProvidersRouter = Router();
+
+publicProvidersRouter.get(
+  '/public',
+  asyncHandler(async (req, res) => {
+    res.json({ data: { providers: await providers.listPublicProviders() } });
+  }),
+);
+
 export const portalRouter = Router();
 portalRouter.use(requireAuth);
+
+portalRouter.get(
+  '/my-providers',
+  asyncHandler(async (req, res) => {
+    res.json({ data: { providers: await providers.listMyProviders(req.user) } });
+  }),
+);
 
 portalRouter.get(
   '/providers/:providerId',
@@ -72,6 +88,20 @@ portalRouter.post(
   asyncHandler(async (req, res) => {
     res.json({
       data: await providers.revokeSecondaryKey(req.params.providerId, {
+        userId: req.user.id,
+        role: req.providerRole,
+        req,
+      }),
+    });
+  }),
+);
+
+portalRouter.post(
+  '/providers/:providerId/sandbox-key/rotate',
+  requireProviderOwner,
+  asyncHandler(async (req, res) => {
+    res.json({
+      data: await providers.rotateSandboxKey(req.params.providerId, {
         userId: req.user.id,
         role: req.providerRole,
         req,
@@ -138,7 +168,7 @@ portalRouter.post(
   asyncHandler(async (req, res) => {
     const input = parse(schemas.addProviderMember, req.body);
     res.status(201).json({
-      data: await providers.addProviderMember(req.params.providerId, input.userId, input.role, {
+      data: await providers.addProviderMember(req.params.providerId, input.userId || input.handle, input.role, {
         userId: req.user.id,
         role: req.providerRole,
         req,
@@ -161,7 +191,17 @@ portalRouter.delete(
   }),
 );
 
-/* ---- Provider-scoped moderation (cannot override platform super_admin) --- */
+/* ---- Provider-scoped users & moderation (cannot override platform super_admin) --- */
+
+portalRouter.get(
+  '/providers/:providerId/users',
+  requireProviderModerator,
+  asyncHandler(async (req, res) => {
+    const q = String(req.query.q || '');
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    res.json({ data: { users: await moderation.listUsers(q, limit, { providerId: req.params.providerId }) } });
+  }),
+);
 
 portalRouter.get(
   '/providers/:providerId/reports',

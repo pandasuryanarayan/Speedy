@@ -488,3 +488,141 @@ test('Phase 4 & 5: Headless JS SDK, channels, bots, WebRTC calls, safety check, 
   assert.equal(usageRes.status, 200);
   assert.ok(usageRes.data.totals.messagesSent >= 1);
 });
+
+test('Admin & Developer Portal API contracts, metadata-only chats, pushMeta & delivery fan-out', async () => {
+  // 1. Public provider selector endpoint (no secrets exposed)
+  const pub = await api('/v1/providers/public');
+  assert.equal(pub.status, 200);
+  assert.ok(Array.isArray(pub.data.providers));
+  const appAPublic = pub.data.providers.find((p) => p.slug === 'appa');
+  assert.ok(appAPublic);
+  assert.equal(appAPublic.domain, 'appa.chat');
+  assert.equal('apiKeyPrefix' in appAPublic, false);
+  assert.equal('webhookSecret' in appAPublic, false);
+
+  // 2. my-providers returns platform_override for super_admin and scoped role for provider_owner
+  const superMine = await api('/v1/portal/my-providers', { token: superToken });
+  assert.equal(superMine.status, 200);
+  assert.ok(superMine.data.providers.some((p) => p.slug === 'appa' && p.role === 'platform_override'));
+  assert.ok(superMine.data.providers.some((p) => p.slug === 'appb' && p.role === 'platform_override'));
+
+  const aliceMine = await api('/v1/portal/my-providers', { token: aliceAToken });
+  assert.equal(aliceMine.status, 200);
+  assert.equal(aliceMine.data.providers.length, 1);
+  assert.equal(aliceMine.data.providers[0].id, appA.provider.id);
+  assert.equal(aliceMine.data.providers[0].role, 'provider_owner');
+
+  // 3. Sandbox key rotation returns sk_test_... once
+  const rotSb = await api(`/v1/portal/providers/${appA.provider.id}/sandbox-key/rotate`, {
+    method: 'POST',
+    token: aliceAToken,
+    body: {},
+  });
+  assert.equal(rotSb.status, 200);
+  assert.match(rotSb.data.sandboxKey, /^sk_test_/);
+
+  // 4. Push config returns safe pushMeta without leaking vapidPrivateKey
+  const savedPush = await api(`/v1/portal/providers/${appA.provider.id}`, {
+    method: 'PATCH',
+    token: aliceAToken,
+    body: {
+      pushConfig: {
+        vapidPublicKey: 'BPUBLICKEY12345',
+        vapidPrivateKey: 'SECRETPRIVATEKEY999',
+        vapidSubject: 'mailto:ops@appa.chat',
+        fcmProjectId: 'appa-fcm',
+        apnsTopic: 'chat.appa.ios',
+      },
+    },
+  });
+  assert.equal(savedPush.status, 200);
+  assert.equal(savedPush.data.provider.pushMeta.vapidPublicKey, 'BPUBLICKEY12345');
+  assert.equal(savedPush.data.provider.pushMeta.hasVapidPrivateKey, true);
+  assert.equal('vapidPrivateKey' in savedPush.data.provider.pushMeta, false);
+  assert.equal(JSON.stringify(savedPush.data).includes('SECRETPRIVATEKEY999'), false);
+
+  // 5. Handle-based team invite & provider-scoped user list
+  const carolReg = await api('/v1/auth/register', {
+    method: 'POST',
+    body: { username: 'carolmod', displayName: 'Carol Mod', password: 'strong-password-123', providerSlug: 'appa' },
+  });
+  assert.equal(carolReg.status, 201);
+  const invite = await api(`/v1/portal/providers/${appA.provider.id}/members`, {
+    method: 'POST',
+    token: aliceAToken,
+    body: { handle: 'carolmod@appa.chat', role: 'provider_moderator' },
+  });
+  assert.equal(invite.status, 201);
+
+  const provUsers = await api(`/v1/portal/providers/${appA.provider.id}/users`, { token: carolReg.data.accessToken });
+  assert.equal(provUsers.status, 200);
+  assert.ok(provUsers.data.users.every((u) => u.providerId === appA.provider.id));
+  assert.ok(provUsers.data.users.some((u) => u.globalHandle === 'alice@appa.chat'));
+
+  // Provider moderator cannot disable users in App B
+  const crossBan = await api(`/v1/portal/providers/${appA.provider.id}/users/${bobBUser.id}/disable`, {
+    method: 'POST',
+    token: carolReg.data.accessToken,
+    body: { disabled: true },
+  });
+  assert.equal(crossBan.status, 403);
+
+  // 6. Admin chats endpoint returns provider attribution & metadata ONLY (ZERO plaintext!)
+  const adminChats = await api('/v1/admin/chats?crossProvider=true', { token: superToken });
+  assert.equal(adminChats.status, 200);
+  const foundCross = adminChats.data.chats.find((c) => c.id === crossChatId);
+  assert.ok(foundCross);
+  assert.equal(foundCross.isCrossProvider, true);
+  assert.equal(foundCross.frozen, true);
+  assert.equal(foundCross.memberCount, 2);
+  const domains = foundCross.providers.map((p) => p.domain).sort();
+  assert.deepEqual(domains, ['appa.chat', 'appb.chat']);
+  const rawChatsJson = JSON.stringify(adminChats.data);
+  assert.equal(rawChatsJson.includes('Original evidence message #1'), false);
+  assert.equal(rawChatsJson.includes('Edited message #1'), false);
+
+  // 7. Audit log & Custody exports return normalized camelCase DTOs
+  const auditRes = await api('/v1/admin/audit-log?limit=20', { token: superToken });
+  assert.equal(auditRes.status, 200);
+  assert.ok(auditRes.data.entries.length > 0);
+  const sampleEntry = auditRes.data.entries[0];
+  assert.ok('entryHash' in sampleEntry && 'prevHash' in sampleEntry && 'createdAt' in sampleEntry && 'actorRole' in sampleEntry);
+
+  const exportsRes = await api('/v1/custody/exports', { token: superToken });
+  assert.equal(exportsRes.status, 200);
+  assert.ok(exportsRes.data.exports.length >= 1);
+  const sampleExp = exportsRes.data.exports[0];
+  assert.ok('bundleSha256' in sampleExp && 'wormStorageKey' in sampleExp && 'messageCount' in sampleExp);
+
+  // 8. Dual-room fan-out test: verify MESSAGE_NEW targets chat room + every member's user room
+  const { bus, EVENTS } = await import('../src/realtime/bus.js');
+  const dummyServer = http.createServer();
+  const testIo = createRealtime(dummyServer);
+  const targetedRooms = [];
+  const origTo = testIo.to.bind(testIo);
+  testIo.to = (room) => {
+    targetedRooms.push(room);
+    const chain = {
+      to: (nextRoom) => {
+        targetedRooms.push(nextRoom);
+        return chain;
+      },
+      emit: () => {},
+    };
+    return chain;
+  };
+  bus.emit(EVENTS.MESSAGE_NEW, {
+    chatId: crossChatId,
+    memberIds: [aliceAUser.id, bobBUser.id],
+    senderId: aliceAUser.id,
+    mentions: [],
+    message: { id: 'm-test', type: 'text', body: 'hi', sender: { displayName: 'Alice' } },
+  });
+  testIo.to = origTo;
+  testIo.cleanup();
+  testIo.close();
+  assert.ok(targetedRooms.includes(`chat:${crossChatId}`));
+  assert.ok(targetedRooms.includes(`user:${bobBUser.id}`));
+  assert.ok(targetedRooms.includes(`user:${aliceAUser.id}`));
+});
+
