@@ -1,20 +1,24 @@
-# Production stack: app + Caddy (automatic TLS) + optional Redis.
-#   1. cp .env.example .env  and fill in PUBLIC_ORIGIN=https://chat.example.com
+# Production stack: Speedy 2.0 + PostgreSQL 16 + Redis 7 + Caddy (automatic TLS).
+#   1. cp .env.example .env and fill in PUBLIC_ORIGIN, JWT_SECRET, MESSAGE_KEY, POSTGRES_PASSWORD
 #   2. docker compose -f docker-compose.prod.yml up -d --build
 services:
   speedy:
     build: .
-    image: speedy-chat:1.3.0
+    image: speedy-chat:2.0.0
     restart: unless-stopped
     env_file: .env
     environment:
       NODE_ENV: production
       DATA_DIR: /app/data
       TRUST_PROXY: '1'
+      DB_CLIENT: postgres
+      DATABASE_URL: postgres://${POSTGRES_USER:-speedy}:${POSTGRES_PASSWORD:-speedy_change_me}@postgres:5432/${POSTGRES_DB:-speedy}
       REDIS_URL: redis://redis:6379
     volumes:
       - speedy-data:/app/data
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
     read_only: true
@@ -27,10 +31,28 @@ services:
       timeout: 5s
       retries: 3
 
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-speedy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-speedy_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-speedy}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-speedy} -d ${POSTGRES_DB:-speedy}']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt: ['no-new-privileges:true']
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
@@ -55,5 +77,7 @@ services:
 
 volumes:
   speedy-data:
+  postgres-data:
+  redis-data:
   caddy-data:
   caddy-config:

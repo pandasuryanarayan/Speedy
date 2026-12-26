@@ -54,7 +54,7 @@ export async function refreshSession() {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     try {
-      const data = await raw('/api/auth/refresh', {
+      const data = await raw('/v1/auth/refresh', {
         method: 'POST',
         auth: false,
         headers: { 'X-CSRF-Token': csrfToken() },
@@ -70,7 +70,7 @@ export async function refreshSession() {
 
 /** Fetch an attachment with the bearer token and hand back a blob URL. */
 export async function fetchAttachmentBlob(attachmentId, { retry = true } = {}) {
-  const res = await fetch(`/api/attachments/${attachmentId}`, {
+  const res = await fetch(`/v1/attachments/${attachmentId}`, {
     credentials: 'same-origin',
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
   });
@@ -102,7 +102,7 @@ export async function downloadAttachment(attachment) {
 
 /** Downloads the account export as a file, authenticated like everything else. */
 export async function exportMyData() {
-  const res = await fetch('/api/users/me/export', {
+  const res = await fetch('/v1/users/me/export', {
     credentials: 'same-origin',
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
   });
@@ -128,8 +128,8 @@ export async function request(path, options = {}) {
       err instanceof ApiError &&
       err.status === 401 &&
       !options._retried &&
-      !path.startsWith('/api/auth/refresh') &&
-      !path.startsWith('/api/auth/login');
+      !path.startsWith('/v1/auth/refresh') &&
+      !path.startsWith('/v1/auth/login');
     if (!canRetry) throw err;
     try {
       await refreshSession();
@@ -150,20 +150,20 @@ export const api = {
   async upload(file) {
     const form = new FormData();
     form.append('file', file);
-    const data = await request('/api/attachments', { method: 'POST', form });
+    const data = await request('/v1/attachments', { method: 'POST', form });
     return data.attachment;
   },
 
-  login: (body) => raw('/api/auth/login', { method: 'POST', body, auth: false }),
-  register: (body) => raw('/api/auth/register', { method: 'POST', body, auth: false }),
+  login: (body) => raw('/v1/auth/login', { method: 'POST', body, auth: false }),
+  register: (body) => raw('/v1/auth/register', { method: 'POST', body, auth: false }),
   logout: async () => {
     try {
-      await raw('/api/auth/logout', { method: 'POST' });
+      await raw('/v1/auth/logout', { method: 'POST' });
     } finally {
       accessToken = null;
     }
   },
-  me: () => request('/api/auth/me'),
+  me: () => request('/v1/auth/me'),
 };
 
 export default api;

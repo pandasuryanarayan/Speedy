@@ -1,18 +1,13 @@
 #!/usr/bin/env node
 /**
- * Online backup: a consistent SQLite snapshot plus the encrypted uploads
- * directory, a manifest, and retention pruning.
- *
- *   node scripts/backup.js [--out <dir>] [--keep <n>]
- *
- * Safe to run while the server is up (VACUUM INTO takes a read transaction and
- * writes a clean copy; it does not touch the live file).
+ * Online backup for SQLite deployments (uploads + WORM archives + manifest).
+ * For PostgreSQL deployments, use `pg_dump` alongside object storage snapshots.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import config from '../server/src/config.js';
-import { db, closeDb } from '../server/src/db/index.js';
+import { db, getDialect, closeDb } from '../server/src/db/index.js';
 
 const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
@@ -25,7 +20,20 @@ const sha256File = async (file) => {
   return hash.digest('hex');
 };
 
+async function countFilesRecursive(dir) {
+  let count = 0;
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isDirectory()) count += await countFilesRecursive(path.join(dir, entry.name));
+    else count += 1;
+  }
+  return count;
+}
+
 export async function runBackup({ out, keep = 7, quiet = false } = {}) {
+  if (getDialect() !== 'sqlite') {
+    throw new Error('scripts/backup.js is for SQLite. For PostgreSQL, run pg_dump $DATABASE_URL.');
+  }
   const outRoot = path.resolve(out || path.join(config.dataDir, 'backups'));
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const dir = path.join(outRoot, stamp);
@@ -36,8 +44,18 @@ export async function runBackup({ out, keep = 7, quiet = false } = {}) {
 
   let uploads = 0;
   try {
-    await fs.cp(config.uploadDir, path.join(dir, 'uploads'), { recursive: true });
-    uploads = (await fs.readdir(path.join(dir, 'uploads'))).length;
+    const dest = path.join(dir, 'uploads');
+    await fs.cp(config.uploadDir, dest, { recursive: true });
+    uploads = await countFilesRecursive(dest);
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+
+  let wormFiles = 0;
+  try {
+    const dest = path.join(dir, 'worm');
+    await fs.cp(config.wormDir, dest, { recursive: true });
+    wormFiles = await countFilesRecursive(dest);
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }
@@ -45,13 +63,14 @@ export async function runBackup({ out, keep = 7, quiet = false } = {}) {
   const stat = await fs.stat(dbTarget);
   const manifest = {
     createdAt: new Date().toISOString(),
+    dialect: 'sqlite',
     version: config.nodeEnv,
     database: { file: 'speedy.db', bytes: stat.size, sha256: await sha256File(dbTarget) },
     uploads: { files: uploads },
+    worm: { files: wormFiles },
   };
   await fs.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
-  // retention: newest `keep` directories survive
   const entries = (await fs.readdir(outRoot, { withFileTypes: true }))
     .filter((e) => e.isDirectory())
     .map((e) => e.name)
@@ -63,7 +82,7 @@ export async function runBackup({ out, keep = 7, quiet = false } = {}) {
 
   if (!quiet) {
     console.log(`backup written: ${dir}`);
-    console.log(`  database ${(stat.size / 1024).toFixed(1)} KB, ${uploads} uploads, keeping ${Math.min(keep, entries.length)}`);
+    console.log(`  database ${(stat.size / 1024).toFixed(1)} KB, ${uploads} uploads, ${wormFiles} worm files`);
   }
   return { dir, manifest };
 }

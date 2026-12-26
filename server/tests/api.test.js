@@ -820,7 +820,7 @@ test('the media gallery lists images and files separately', async () => {
   assert.equal(images.status, 200);
   assert.equal(images.body.items.length, 1);
   assert.equal(images.body.items[0].attachment.mime, 'image/png');
-  assert.match(images.body.items[0].attachment.url, /^\/api\/attachments\//);
+  assert.match(images.body.items[0].attachment.url, /^\/(v1|api)\/attachments\//);
 
   const files = await me.api.call(`/api/chats/${chatId}/media?type=file`, { token: me.token });
   assert.equal(files.body.items.length, 1);

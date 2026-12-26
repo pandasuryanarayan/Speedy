@@ -34,6 +34,10 @@ export function sha256(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+export function hmacSha256(secret, value) {
+  return crypto.createHmac('sha256', secret).update(value).digest('hex');
+}
+
 export function randomToken(bytes = 48) {
   return crypto.randomBytes(bytes).toString('base64url');
 }
@@ -71,3 +75,84 @@ export function decryptBuffer(payload) {
 
 export const isEncryptedBlob = (payload) =>
   Buffer.isBuffer(payload) && payload.length >= 32 && payload.subarray(0, 4).equals(BLOB_MAGIC);
+
+/* ----------------------- Deterministic hashing & Ed25519 ------------------ */
+
+/** Canonical JSON serialization with recursively sorted object keys for signing/hashing. */
+export function canonicalJson(value) {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+}
+
+export const GENESIS_HASH = '0'.repeat(64);
+
+/**
+ * Tamper-evident hash-chain digest for a message record.
+ * Includes prevHash so any insert, delete, or mutation breaks every subsequent hash.
+ */
+export function computeMessageHash({
+  prevHash = GENESIS_HASH,
+  chatId,
+  seq,
+  senderId,
+  senderProviderId,
+  type,
+  contentType,
+  bodyPlaintext,
+  metadataJson,
+  attachmentSha256,
+  createdAt,
+}) {
+  return sha256(
+    canonicalJson({
+      prevHash: prevHash || GENESIS_HASH,
+      chatId,
+      seq: Number(seq),
+      senderId: senderId ?? null,
+      senderProviderId: senderProviderId ?? null,
+      type: type || 'text',
+      contentType: contentType || type || 'text',
+      bodySha256: bodyPlaintext != null ? sha256(String(bodyPlaintext)) : null,
+      metadataSha256: metadataJson ? sha256(String(metadataJson)) : null,
+      attachmentSha256: attachmentSha256 ?? null,
+      createdAt: Number(createdAt),
+    }),
+  );
+}
+
+/** Tamper-evident hash-chain digest for an audit_log entry. */
+export function computeAuditHash({ prevHash = GENESIS_HASH, id, userId, providerId, actorRole, action, ip, meta, createdAt }) {
+  return sha256(
+    canonicalJson({
+      prevHash: prevHash || GENESIS_HASH,
+      id,
+      userId: userId ?? null,
+      providerId: providerId ?? null,
+      actorRole: actorRole ?? null,
+      action,
+      ip: ip ?? null,
+      meta: meta ?? null,
+      createdAt: Number(createdAt),
+    }),
+  );
+}
+
+/** Sign arbitrary bytes or UTF-8 string with the platform's Ed25519 custody key. */
+export function signEd25519(data, privateKeyPem = config.custody.privateKeyPem) {
+  const payload = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
+  return crypto.sign(null, payload, privateKeyPem).toString('base64');
+}
+
+/** Verify an Ed25519 signature against the platform's public custody key. */
+export function verifyEd25519(data, signatureBase64, publicKeyPem = config.custody.publicKeyPem) {
+  try {
+    const payload = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
+    const sig = Buffer.from(String(signatureBase64), 'base64');
+    return crypto.verify(null, payload, publicKeyPem, sig);
+  } catch {
+    return false;
+  }
+}

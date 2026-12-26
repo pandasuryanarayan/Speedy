@@ -1,198 +1,262 @@
-# API reference
+# API Reference — Speedy 2.0 (`/v1`)
 
-Base URL: `https://<your-host>/api`. All responses are JSON.
+- **Primary Base URL:** `https://<host>/v1`
+- **Legacy Alias:** `/api` (deprecated — returns `Deprecation: true` and `Link: </v1>; rel="successor-version"`)
+- **Success Envelope:** `{ "data": ... }`
+- **Error Envelope:** `{ "error": { "code": "...", "message": "...", "details": [...] } }`
+- **Headers:**
+  - `Authorization: Bearer <accessToken>` (end-user / admin / portal calls)
+  - `X-Provider-Slug: <slug>` (optional provider context on Hosted Auth)
+  - `X-Provider-Key: <sk_live_...|sk_test_...>` (server-to-server BYOA token exchange; supports dual-key rotation)
+  - `X-Bot-Key: <bot_...>` (first-class bot message/streaming endpoints)
+  - `X-Chat-Unlock: <unlockToken>` (required for PIN-locked chats)
+  - `X-CSRF-Token: <csrfCookie>` (required on `/v1/auth/refresh`)
 
-Success: `{ "data": ... }`
-Error: `{ "error": { "code": "validation_failed", "message": "…", "details": [...] } }`
+---
 
-Authentication is a bearer token: `Authorization: Bearer <accessToken>`.
-Access tokens last 15 minutes; refresh with the `speedy_rt` cookie.
+## 1. Health & Discovery Meta
 
-## Auth
-
-### POST /auth/register
-```json
-{ "username": "alice", "displayName": "Alice Sharma", "password": "at-least-10-chars" }
-```
-`201` → `{ accessToken, refreshToken, expiresIn, user, sessionId }` and sets `speedy_rt` +
-`speedy_csrf` cookies. `409` if the username is taken, `422` on validation failure.
-
-### POST /auth/login
-```json
-{ "username": "alice", "password": "…" }
-```
-`200` with the same payload. `401` for both unknown user and wrong password, `423` when locked.
-
-### POST /auth/refresh
-No body. Requires the `speedy_rt` cookie and `X-CSRF-Token` matching the `speedy_csrf` cookie.
-Rotates the refresh token. `401` if expired, revoked, or reused (which revokes the family).
-
-### POST /auth/logout · POST /auth/logout-all
-`204`. Revokes the current session / every session for the user.
-
-### GET /auth/me
-`{ user }`
-
-### GET /auth/sessions
-`{ sessions: [{ id, current, userAgent, ip, createdAt, lastUsedAt, expiresAt }] }`
-
-### DELETE /auth/sessions/:id
-`204`. Revokes one of your sessions.
-
-## Users
-
-### GET /users/search?q=&limit=
-`{ users: [{ id, username, displayName, about, avatarUrl, online, lastSeenAt }] }`
-Empty `q` returns everyone (used to populate pickers).
-
-### GET /users/:id
-`{ user }`
-
-### PATCH /users/me
-```json
-{ "displayName": "Alice", "about": "Design at Northwind" }
-```
-
-### PUT /users/me/avatar
-```json
-{ "attachmentId": "uuid" }
-```
-
-### POST /users/:id/block · DELETE /users/:id/block · GET /users/blocked
-
-## Chats
-
-| Method | Path | Body | Notes |
+| Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/chats` | | Sidebar payload: title, avatar, unread, last message, members |
-| POST | `/chats/direct` | `{ userId }` | Idempotent; returns the existing chat |
-| POST | `/chats/group` | `{ title, memberIds[] }` | You become `owner` |
-| GET | `/chats/:id` | | Detail with members and roles; direct chats also report `blockedByMe` / `blockedMe` |
-| PATCH | `/chats/:id` | `{ title }` | Admin/owner, groups only |
-| POST | `/chats/:id/members` | `{ memberIds[] }` | Admin/owner |
-| DELETE | `/chats/:id/members/:userId` | | Admin/owner, cannot remove the owner |
-| PATCH | `/chats/:id/members/:userId` | `{ role: "admin"\|"member" }` | Owner only |
-| POST | `/chats/:id/leave` | | Transfers ownership if the owner leaves |
-| PATCH | `/chats/:id/mute` | `{ muted }` | Per-user |
-| PATCH | `/chats/:id/pin` | `{ pinned }` | Per-user; pinned chats sort first |
-| POST | `/chats/:id/lock` | `{ locked, password? }` | Locking is instant; removing the lock requires the password |
-| POST | `/chats/:id/unlock` | `{ password }` | Returns `{ unlockToken }`, valid 30 minutes |
+| `GET` | `/healthz` | None | Health status, version, uptime, `db` dialect, `storage` backend, `redis` flag (`503` if DB down) |
+| `GET` | `/v1` | None | API metadata (`version`, `apiVersion`, `db`, `storage`, `crossProviderDefault`, `authModes`) |
 
-A locked chat answers **423 `chat_locked`** to `GET /chats/:id/messages`,
-`GET /chats/:id/search` and `POST /chats/:id/messages` until the caller sends
-`X-Chat-Unlock: <unlockToken>`. Locking is per member, so it never affects
-anyone else in the conversation.
+---
 
-## Messages
+## 2. Authentication (`/v1/auth`)
 
-### GET /chats/:id/messages?before=<seq>&limit=40
-`{ messages: [...], hasMore, nextCursor }` — oldest first within the page; `before` is the `seq` to
-page from (exclusive).
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/v1/auth/register` | Public (Hosted only) | Register user under provider (`X-Provider-Slug` or `providerSlug`). Sets rotating refresh cookie. |
+| `POST` | `/v1/auth/login` | Public | Login with provider-scoped `username` **or** full `global_handle` (`alice@appa.chat`). Returns `mfaRequired` when TOTP enabled. |
+| `POST` | `/v1/auth/token-exchange` | `X-Provider-Key` | **BYOA** server-to-server exchange (`externalUserId`, `displayName`, etc.). Auto-provisions user & returns standard Speedy token pair. |
+| `POST` | `/v1/auth/refresh` | Cookie + CSRF | Rotates refresh token. Reuse revokes whole token family. |
+| `POST` | `/v1/auth/logout` | Bearer | Revokes current session immediately. |
+| `POST` | `/v1/auth/logout-all` | Bearer | Revokes all sessions for the user. |
+| `POST` | `/v1/auth/mfa/verify` | Public | Exchanges 5-min `mfaToken` + TOTP/backup code for session. |
+| `GET` | `/v1/auth/mfa` | Bearer | Returns `{ enabled, policy, backupCodesRemaining }`. |
+| `POST` | `/v1/auth/mfa/setup` | Bearer | Starts TOTP enrolment; returns `{ secret, uri }`. |
+| `POST` | `/v1/auth/mfa/enable` | Bearer | Verifies code, activates TOTP, returns 10 single-use backup codes. |
+| `POST` | `/v1/auth/mfa/disable` | Bearer | Disables TOTP (password confirmed). |
+| `POST` | `/v1/auth/verify-email` | Public | Confirms email ownership using single-use token. |
+| `POST` | `/v1/auth/resend-verification` | Public | Sends fresh verification email (no enumeration). |
+| `POST` | `/v1/auth/forgot-password` | Public | Sends reset link (no enumeration). |
+| `POST` | `/v1/auth/reset-password` | Public | Sets new password & revokes all sessions. |
+| `PATCH` | `/v1/auth/email` | Bearer | Updates email & triggers verification. |
+| `GET` | `/v1/auth/me` | Bearer | Returns current user DTO (including `providerId`, `globalHandle`, `role`). |
+| `GET` | `/v1/auth/sessions` | Bearer | Lists active sessions (`providerId`, `authMethod`, `ip`, `userAgent`). |
+| `DELETE` | `/v1/auth/sessions/:id` | Bearer | Revokes a single session. |
 
-### POST /chats/:id/messages
-```json
-{ "type": "text|image|file", "body": "…", "attachmentId": "uuid", "replyToId": "uuid", "clientId": "…" }
-```
-`201` → `{ message }`.
+---
 
-`clientId` makes the send **idempotent**: re-posting the same `clientId` to the same conversation
-returns the original message instead of creating a second one. The offline outbox relies on this when
-it replays a message whose first attempt timed out.
+## 3. Users & Cross-App Discovery (`/v1/users`)
 
-`@username` tokens in a text body are resolved to members of that conversation and returned in
-`mentions` (see the message object).
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/users/search?q=&limit=&scope=global\|provider` | Bearer | Searches users inside own provider or globally across active apps. |
+| `POST` | `/v1/users/lookup` | Bearer | **Blinded discovery:** resolves exact `handles[]`, SHA-256 `phoneHashes[]`, or `emailHashes[]` without exposing full directories. |
+| `GET` | `/v1/users/:id` | Bearer | Public user profile DTO. |
+| `PATCH` | `/v1/users/me` | Bearer | Updates `displayName`, `about`, `locale`, or `phoneHash`. |
+| `PUT` | `/v1/users/me/avatar` | Bearer | Sets avatar `attachmentId`. |
+| `GET` | `/v1/users/me/export` | Bearer | Downloads JSON portability export (profile, chats, decrypted messages, attachment hashes). |
+| `DELETE` | `/v1/users/me` | Bearer | GDPR/DPDP erasure (keeps message `seq` & hash chains intact by detaching `sender_id`). |
+| `GET` | `/v1/users/blocked` | Bearer | Lists blocked users. |
+| `POST` | `/v1/users/:id/block` | Bearer | Blocks a user globally (same or cross-app). |
+| `DELETE` | `/v1/users/:id/block` | Bearer | Unblocks a user. |
 
-### GET /chats/:id/search?q=
-`{ messages: [...] }` — up to 50 matches within the 400 most recent messages.
+---
 
-### POST /chats/:id/read
-```json
-{ "seq": 42 }
-```
-Marks everything up to `seq` as read for you and updates the sender's receipts.
+## 4. Chats, Channels & Message Requests (`/v1/chats`)
 
-### PATCH /messages/:id · DELETE /messages/:id · POST /messages/:id/reactions
-Edit your own text, delete your own message for everyone, toggle `{ emoji }`.
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/chats` | Bearer | Lists sidebar conversations (includes `isCrossProvider`, `consentStatus`, `frozen`, `unread`, `lastMessage`). |
+| `POST` | `/v1/chats/direct` | Bearer | Starts/gets 1:1 chat via `{ userId }` **or** `{ handle: "bob@appb.chat" }`. Cross-app first contact enters `consentStatus: "pending"`. |
+| `POST` | `/v1/chats/group` | Bearer | Creates a group chat (same or cross-provider). |
+| `POST` | `/v1/chats/channel` | Bearer | Creates a 1-to-many broadcast channel (`owner`/`admin` post, `subscriber` reads/reacts). |
+| `GET` | `/v1/chats/:id` | Bearer | Chat detail with members, roles, block state, consent, freeze, and `seq`. |
+| `PATCH` | `/v1/chats/:id` | Bearer | Updates `title`, `description`, or `retentionDays`. |
+| `POST` | `/v1/chats/:id/accept` | Bearer | Recipient accepts a `pending` cross-provider message request. |
+| `POST` | `/v1/chats/:id/reject` | Bearer | Recipient declines a `pending` cross-provider message request. |
+| `POST` | `/v1/chats/:id/members` | Bearer | Adds members/subscribers (group admin/owner). |
+| `PATCH` | `/v1/chats/:id/members/:userId` | Bearer | Changes role (`admin`, `member`, `subscriber`; owner only). |
+| `DELETE` | `/v1/chats/:id/members/:userId` | Bearer | Removes a member (admin/owner). |
+| `POST` | `/v1/chats/:id/leave` | Bearer | Leaves chat (auto-transfers ownership if owner leaves). |
+| `PATCH` | `/v1/chats/:id/mute` | Bearer | Toggles personal mute. |
+| `PATCH` | `/v1/chats/:id/pin` | Bearer | Toggles personal pin. |
+| `POST` | `/v1/chats/:id/lock` | Bearer | Locks/unlocks chat behind 4–6 digit PIN. |
+| `POST` | `/v1/chats/:id/unlock` | Bearer | Exchanges PIN for 30-min `unlockToken` (`X-Chat-Unlock`). |
 
-### POST /messages/:id/hide
-Hides the message **for the calling user only** — it disappears from their history, search results,
-unread counts and the conversation preview, and stays visible to everyone else. Any member can hide
-any message they can see. `200` → `{ id, hidden: true }`.
+---
 
-### GET /chats/:id/media?type=image|file&limit=60
-Shared media for the gallery, newest first:
+## 5. Messages & Sync (`/v1/chats/:chatId/...`, `/v1/messages/...`)
 
-```json
-{ "items": [ { "messageId": "…", "createdAt": 1793792134720,
-               "attachment": { "id": "…", "name": "pic.png", "mime": "image/png",
-                               "size": 1200, "url": "/api/attachments/…", "isImage": true } } ] }
-```
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/chats/:chatId/messages?before=&after_seq=&limit=40` | Bearer | Reverse pagination (`before`) **or** reconnect catch-up (`after_seq`). |
+| `POST` | `/v1/chats/:chatId/messages` | Bearer | Sends `text`, `image`, `file`, `card`, `poll`, `payment`, or `location` with `metadata`, idempotent `clientId`, hash-chaining, and transactional outbox. |
+| `GET` | `/v1/chats/:chatId/search?q=` | Bearer | Searches recent decrypted text messages. |
+| `GET` | `/v1/chats/:chatId/media?type=image\|file&limit=60` | Bearer | Lists shared gallery images or files. |
+| `POST` | `/v1/chats/:chatId/read` | Bearer | Advances `last_read_seq` and updates read receipts. |
+| `PATCH` | `/v1/messages/:id` | Bearer | Author-only edit; archives previous ciphertext/hash in `message_history`. |
+| `DELETE` | `/v1/messages/:id` | Bearer | Author-only soft delete; archives previous ciphertext/hash in `message_history`. |
+| `POST` | `/v1/messages/:id/hide` | Bearer | Delete-for-me (per-user hide). |
+| `POST` | `/v1/messages/:id/reactions` | Bearer | Toggles emoji reaction. |
 
-Locked conversations require the same `X-Chat-Unlock` header as the message endpoints.
+---
 
-### Message object
-```json
-{
-  "id": "uuid", "chatId": "uuid", "seq": 42, "type": "text", "body": "hello",
-  "createdAt": 1793792134720, "editedAt": null, "deletedAt": null,
-  "sender": { "id": "uuid", "displayName": "Alice", "username": "alice", "avatarUrl": "/api/attachments/…" },
-  "attachment": { "id": "uuid", "name": "photo.png", "mime": "image/png", "size": 1234, "url": "/api/attachments/…", "isImage": true },
-  "replyTo": { "id": "uuid", "senderName": "Bob", "preview": "…", "type": "text" },
-  "reactions": [{ "emoji": "🔥", "count": 2, "mine": true }],
-  "mentions": ["uuid-of-mentioned-user"],
-  "mentionsMe": false,
-  "receipts": { "delivered": 1, "read": 1, "total": 1, "status": "read" }
-}
-```
+## 6. Attachments & Storage (`/v1/attachments`)
 
-## Attachments
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/v1/attachments` | Bearer | Multipart upload (`file`). Sniffs MIME, re-encodes images, optional ClamAV scan, encrypts at rest (`local` or `s3`), enforces provider quota. |
+| `POST` | `/v1/attachments/presign` | Bearer | Returns direct S3 SigV4 presigned PUT URL (when `STORAGE_BACKEND=s3`) or `{ mode: "multipart" }`. |
+| `GET` | `/v1/attachments/:id` | Bearer or `?t=` | Streams decrypted file to owner, chat member, or avatar viewer. |
+| `DELETE` | `/v1/attachments/:id` | Bearer | Deletes unused orphan upload. |
 
-### POST /attachments
-`multipart/form-data`, field `file`. `201` → `{ attachment }`.
-MIME is detected from magic bytes; unknown types are stored as `application/octet-stream` and always
-downloaded rather than rendered.
+---
 
-### GET /attachments/:id
-Streams the file to the owner, chat members, or anyone for avatars.
+## 7. Push Notifications (`/v1/push`)
 
-Accepts **either** an `Authorization: Bearer` header **or** the signed query
-string that attachment DTOs carry (`?t=<userId>.<expiry>.<hmac>`, valid 12 h,
-bound to that user). The signed form exists because `<img src>` and download
-links cannot send headers; it grants nothing beyond what that user could already
-read — the membership check still runs.
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/push/key` | Bearer | Returns provider's custom VAPID public key (or platform fallback). |
+| `POST` | `/v1/push/subscribe` | Bearer | Registers Web Push subscription or mobile FCM/APNs `deviceToken`. |
+| `DELETE` | `/v1/push/subscribe` | Bearer | Removes push subscription. |
 
-## WebSocket
+---
 
-Connect to `/socket.io` with `auth: { token: <accessToken> }`.
+## 8. Reports (`/v1/reports`)
 
-**Client → server** (all ack'd with `{ ok: true, ... }` or `{ ok: false, error: { code, message } }`):
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/v1/reports` | Bearer | Reports a visible message (`spam`, `abuse`, `harassment`, `illegal`, `other`); auto-flags `cross_provider`. |
 
-| Event | Payload |
-| --- | --- |
-| `message:send` | same as `POST /chats/:id/messages` |
-| `message:read` | `{ chatId, seq }` |
-| `typing` | `{ chatId, isTyping }` |
-| `chat:join` | `{ chatId }` |
+---
 
-**Server → client**
+## 9. WebRTC Calls (`/v1/calls`)
 
-| Event | Payload |
-| --- | --- |
-| `ready` | `{ userId, chats[] }` |
-| `message:new` / `message:updated` | `{ message }` |
-| `message:deleted` | `{ chatId, messageId, deletedAt }` |
-| `receipt:update` | `{ chatId, seq, readAt? , userIds[] }` |
-| `typing` | `{ chatId, userId, isTyping }` |
-| `presence` | `{ userId, online, lastSeenAt }` |
-| `chat:new` / `chat:updated` | `{ chatId }` |
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/calls/ice-servers` | Bearer | Returns STUN + short-lived HMAC coturn TURN credentials. |
+| `POST` | `/v1/calls` | Bearer | Creates audio/video call session (`ringing`). |
+| `POST` | `/v1/calls/:id/status` | Bearer | Updates call status (`active`, `ended`, `missed`). |
+| `GET` | `/v1/calls/chats/:chatId` | Bearer | Lists recent call history for a chat. |
 
-### POST /chats/:id/lock · POST /chats/:id/unlock
+---
 
-```json
-{ "locked": true, "pin": "2468" }
-```
+## 10. Bots & Streaming (`/v1/bots`)
 
-A locked conversation is hidden behind a **4–6 digit PIN**, not the account password. The first lock on
-an account sets the PIN (hashed with scrypt); later locks reuse it. Removing a lock requires the PIN.
-`POST /unlock` accepts `{ "pin": "2468" }` and returns a short-lived `unlockToken` for the
-`X-Chat-Unlock` header. Wrong PINs return `401 bad_pin`; malformed values return `422`.
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/v1/bots/messages` | `X-Bot-Key` | Sends a bot message (supports `streamStatus: "streaming"`). |
+| `POST` | `/v1/bots/stream` | `X-Bot-Key` | Emits live `message:stream` token chunks; persists final text when `done: true`. |
+
+---
+
+## 11. Developer Portal / Provider Control Plane (`/v1/portal`)
+
+*Layer 2 RBAC — strictly scoped to `:providerId`.*
+
+| Method | Path | Min Role | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/portal/providers/:providerId` | `provider_dev` | View provider config, limits, feature flags, push status. |
+| `PATCH` | `/v1/portal/providers/:providerId` | `provider_owner` | Update name, `authMode`, `allowedOrigins`, `webhookUrl`, `featureFlags`, `pushConfig`, `retentionDays`. |
+| `POST` | `/v1/portal/providers/:providerId/keys/rotate` | `provider_owner` | Zero-downtime dual-key rotation (old primary becomes secondary). |
+| `POST` | `/v1/portal/providers/:providerId/keys/revoke-secondary` | `provider_owner` | Revokes old secondary API key. |
+| `POST` | `/v1/portal/providers/:providerId/webhook-secret/rotate` | `provider_owner` | Rotates HMAC webhook signing secret. |
+| `GET` | `/v1/portal/providers/:providerId/webhooks/deliveries` | `provider_dev` | Webhook inspector (filter by `status`). |
+| `POST` | `/v1/portal/providers/:providerId/webhooks/deliveries/:deliveryId/replay` | `provider_dev` | Replays a failed/dead-letter webhook and resets circuit breaker. |
+| `GET` | `/v1/portal/providers/:providerId/usage?days=30` | `provider_dev` | Usage rollup (MAU, messages, cross-app messages, storage bytes, webhooks). |
+| `GET` | `/v1/portal/providers/:providerId/members` | `provider_owner` | Lists provider team members. |
+| `POST` | `/v1/portal/providers/:providerId/members` | `provider_owner` | Assigns `provider_owner`, `provider_dev`, or `provider_moderator`. |
+| `DELETE` | `/v1/portal/providers/:providerId/members/:userId` | `provider_owner` | Removes team member. |
+| `GET` | `/v1/portal/providers/:providerId/reports` | `provider_moderator` | Lists reports scoped to this provider. |
+| `POST` | `/v1/portal/providers/:providerId/reports/:reportId/resolve` | `provider_moderator` | Resolves report scoped to this provider. |
+| `POST` | `/v1/portal/providers/:providerId/users/:userId/disable` | `provider_moderator` | Disables/enables user strictly within this provider. |
+| `GET` | `/v1/portal/providers/:providerId/bots` | `provider_dev` | Lists bots owned by this provider. |
+| `POST` | `/v1/portal/providers/:providerId/bots` | `provider_owner` | Creates a bot user & returns its `bot_...` API key once. |
+
+---
+
+## 12. Platform Super-Admin Control Plane (`/v1/admin`)
+
+*Layer 1 RBAC — central authority above all providers.*
+
+| Method | Path | Allowed Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/admin/overview` | All platform roles | Network counts (`providers`, `users`, `chats`, `messages`, `openReports`, `pendingLegalRequests`, `liveConnections`). |
+| `GET` | `/v1/admin/providers` | All platform roles | Lists every registered provider. |
+| `POST` | `/v1/admin/providers` | `super_admin`, `master_admin` | Registers new provider & returns primary/sandbox API keys + webhook secret once. |
+| `PATCH` | `/v1/admin/providers/:id` | `super_admin`, `master_admin` | Updates limits, quotas, `status` (`active`/`suspended`), `planTier`, `crossProviderEnabled`. |
+| `POST` | `/v1/admin/providers/:id/disconnect` | `super_admin`, `master_admin` | Kill-switch: instantly drops all live WebSockets for that provider. |
+| `GET` | `/v1/admin/users?q=&providerId=` | `master_admin`, `super_admin`, `platform_support` | Lists/filters users globally. |
+| `POST` | `/v1/admin/users/:id/disable` | `super_admin`, `master_admin` | Global ban/unban + revokes sessions & drops sockets. |
+| `PATCH` | `/v1/admin/users/:id/role` | **`master_admin` only** | Assigns Layer-1 platform role. |
+| `POST` | `/v1/admin/users/:id/disconnect` | `super_admin`, `master_admin` | Kill-switch: revokes sessions & disconnects user sockets immediately. |
+| `POST` | `/v1/admin/chats/:id/freeze` | `super_admin`, `master_admin` | Kill-switch: freezes/unfreezes conversation globally. |
+| `GET` | `/v1/admin/reports?status=&providerId=` | `master_admin`, `super_admin`, `compliance_officer` | Global moderation queue. |
+| `POST` | `/v1/admin/reports/:id/resolve` | `super_admin`, `master_admin` | Resolves report (`dismiss`, `remove-message`, `disable-user`). |
+| `GET` | `/v1/admin/usage?days=30` | `master_admin`, `super_admin`, `platform_support` | Cross-provider usage metrics summary. |
+| `GET` | `/v1/admin/audit-log?providerId=&action=&limit=` | `master_admin`, `super_admin`, `compliance_officer` | Hash-chained immutable audit log viewer. |
+
+---
+
+## 13. Dual-Control Legal Access & Chain of Custody (`/v1/custody`)
+
+| Method | Path | Allowed Roles | Description |
+| --- | --- | --- | --- |
+| `GET` | `/v1/custody/public-key` | Public | Returns platform Ed25519 public key (`keyId`, `publicKeyPem`) for independent verification. |
+| `POST` | `/v1/custody/verify-bundle` | Public | Verifies any exported `{ bundle, signature }` JSON against Ed25519 public key. |
+| `GET` | `/v1/custody/verify/:chatId` | `master_admin`, `super_admin`, `compliance_officer` | Verifies hash-chain & gap-free `seq` integrity **without decrypting plaintext**. |
+| `POST` | `/v1/custody/requests` | `super_admin`, `compliance_officer` | Submits legal access request (`chatId`, `seqFrom?`, `seqTo?`, `caseReference`, `reason`, `durationMinutes`). |
+| `GET` | `/v1/custody/requests?status=` | `master_admin`, `super_admin`, `compliance_officer` | Lists legal requests. |
+| `POST` | `/v1/custody/requests/:id/decide` | **`master_admin` only** | Approves (issues signed time-bound grant; requires TOTP when enabled/mandated) or denies. |
+| `GET` | `/v1/custody/grants` | `master_admin`, `super_admin`, `compliance_officer` | Lists active/expired/revoked decryption grants. |
+| `POST` | `/v1/custody/grants/:id/revoke` | **`master_admin` only** | Immediately revokes a grant. |
+| `POST` | `/v1/custody/exports` | `super_admin`, `compliance_officer` | Decrypts scoped range & produces Ed25519-signed JSON or HTML evidence bundle + WORM archive (**requires active grant issued to caller**). |
+| `GET` | `/v1/custody/exports` | `master_admin`, `super_admin`, `compliance_officer` | Lists historical evidence exports. |
+
+---
+
+## 14. WebSocket Events (`/socket.io`)
+
+Connect with `auth: { token: <accessToken> }`.
+
+**Client → Server**
+| Event | Payload | Description |
+| --- | --- | --- |
+| `chat:join` | `{ chatId }` | Verifies membership & joins room |
+| `message:send` | same as `POST /v1/chats/:id/messages` | Sends message (30 events / 10s bucket) |
+| `message:read` | `{ chatId, seq }` | Marks read & emits receipt update |
+| `typing` | `{ chatId, isTyping }` | Debounced (max 1 event / 3s) |
+| `call:offer` / `call:answer` / `call:ice` / `call:hangup` | `{ chatId, callId, targetUserId?, data }` | WebRTC signaling relay |
+
+**Server → Client**
+| Event | Payload | Description |
+| --- | --- | --- |
+| `ready` | `{ userId, providerId, globalHandle, chats[] }` | Connected & joined rooms |
+| `message:new` / `message:updated` | `{ message }` | New or edited/reacted message |
+| `message:deleted` | `{ chatId, messageId, deletedAt }` | Soft-deleted message |
+| `message:stream` | `{ chatId, messageId, senderId, delta, done }` | Live bot/AI streaming chunk |
+| `receipt:update` | `{ chatId, seq, deliveredAt?, readAt?, userIds[] }` | Delivery/read tick update |
+| `typing` | `{ chatId, userId, isTyping }` | Typing indicator |
+| `presence` | `{ userId, online, lastSeenAt }` | Online/offline status |
+| `chat:new` / `chat:updated` | `{ chatId }` | Conversation created/changed |
+| `chat:request` | `{ chatId, fromUserId }` | Incoming cross-app message request |
+| `chat:frozen` | `{ chatId, frozen }` | Admin froze/unfroze chat |
+| `session:revoked` | `{ reason }` | Admin kill-switch forced disconnect |
+| `provider:suspended` | `{ providerId }` | Provider suspended kill-switch |
+| `server:reconnect` | `{ retryAfterMs, reason }` | Jittered shutdown notice (1–15s) |
+
+---
+
+## 15. Outbound Webhooks (Core → Provider Backend)
+
+Every outbound webhook carries:
+- `X-Speedy-Event`: e.g. `message.created`
+- `X-Speedy-Event-Id`: UUID
+- `X-Speedy-Timestamp`: Unix seconds
+- `X-Speedy-Signature`: `t=<unix_ts>,v1=<hex_hmac_sha256(webhook_secret, "<ts>.<rawBody>")>`
+
+Verify in constant time before trusting any event.

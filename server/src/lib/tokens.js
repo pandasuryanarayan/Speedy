@@ -1,11 +1,24 @@
 import { SignJWT, jwtVerify } from 'jose';
-import config from '../config.js';
+import config, { DEFAULT_PROVIDER_ID } from '../config.js';
 import { randomToken, sha256 } from './crypto.js';
 
 const secret = new TextEncoder().encode(config.jwtSecret);
 
-export async function signAccessToken({ userId, sessionId, role = 'user' }) {
-  return new SignJWT({ sid: sessionId, role })
+export async function signAccessToken({
+  userId,
+  sessionId,
+  role = 'user',
+  providerId = DEFAULT_PROVIDER_ID,
+  authMethod = 'password',
+  userType = 'user',
+}) {
+  return new SignJWT({
+    sid: sessionId,
+    role,
+    pid: providerId,
+    am: authMethod,
+    ut: userType,
+  })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(userId)
     .setIssuer(config.jwtIssuer)
@@ -23,7 +36,15 @@ export async function verifyAccessToken(token) {
     clockTolerance: 5,
   });
   if (!payload.sub || !payload.sid) throw new Error('Malformed token');
-  return { userId: payload.sub, sessionId: payload.sid, role: payload.role || 'user', exp: payload.exp };
+  return {
+    userId: payload.sub,
+    sessionId: payload.sid,
+    role: payload.role || 'user',
+    providerId: payload.pid || DEFAULT_PROVIDER_ID,
+    authMethod: payload.am || 'password',
+    userType: payload.ut || 'user',
+    exp: payload.exp,
+  };
 }
 
 /** Refresh tokens are opaque, 384-bit random values; only their SHA-256 is stored. */
@@ -35,8 +56,8 @@ export function createRefreshToken() {
 export const hashRefreshToken = (token) => sha256(token);
 
 /** 5-minute challenge issued after a correct password when MFA is enabled. */
-export async function signMfaToken(userId) {
-  return new SignJWT({ purpose: 'mfa' })
+export async function signMfaToken(userId, providerId = DEFAULT_PROVIDER_ID) {
+  return new SignJWT({ purpose: 'mfa', pid: providerId })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(userId)
     .setIssuer(config.jwtIssuer)

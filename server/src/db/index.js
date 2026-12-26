@@ -1,70 +1,43 @@
-import { createClient } from '@libsql/client';
 import config from '../config.js';
-import logger from '../lib/logger.js';
+import { createSqliteAdapter } from './adapters/sqlite.js';
+import { createPostgresAdapter } from './adapters/postgres.js';
+import { insertIgnoreSql } from './sql.js';
 
-export const db = createClient({
-  url: `file:${config.dbFile}`,
-  intMode: 'number',
-});
-
-let ready = null;
-
-/** Configure the connection once (WAL, foreign keys, busy timeout). */
-export function initDb() {
-  if (!ready) {
-    ready = (async () => {
-      await db.execute('PRAGMA journal_mode = WAL');
-      await db.execute('PRAGMA foreign_keys = ON');
-      await db.execute('PRAGMA busy_timeout = 5000');
-      await db.execute('PRAGMA synchronous = NORMAL');
-      logger.debug({ file: config.dbFile }, 'sqlite ready');
-    })();
+function createAdapter() {
+  if (config.db.client === 'postgres') {
+    return createPostgresAdapter(config.db);
   }
-  return ready;
+  return createSqliteAdapter({ file: config.db.sqliteFile });
 }
 
-const norm = (args = []) =>
-  args.map((v) => {
-    if (v === undefined || v === null) return null;
-    if (typeof v === 'boolean') return v ? 1 : 0;
-    if (typeof v === 'bigint') return Number(v);
-    return v;
-  });
+const adapter = createAdapter();
 
-export async function all(sql, args = []) {
-  const res = await db.execute({ sql, args: norm(args) });
-  return res.rows;
-}
+export const db = adapter.client;
+export const getDialect = () => adapter.dialect;
+export const initDb = () => adapter.init();
+export const all = (sql, args = []) => adapter.all(sql, args);
+export const get = (sql, args = []) => adapter.get(sql, args);
+export const run = (sql, args = []) => adapter.run(sql, args);
+export const tx = (fn) => adapter.tx(fn);
+export const healthCheck = () => adapter.healthCheck();
+export const closeDb = () => adapter.close();
+export const getSchemaVersion = () => adapter.getSchemaVersion();
+export const applyMigration = (version, script) => adapter.applyMigration(version, script);
+export const insertIgnore = (table, columns, conflictColumns = []) =>
+  insertIgnoreSql(adapter.dialect, table, columns, conflictColumns);
 
-export async function get(sql, args = []) {
-  const res = await db.execute({ sql, args: norm(args) });
-  return res.rows[0] ?? null;
-}
-
-export async function run(sql, args = []) {
-  const res = await db.execute({ sql, args: norm(args) });
-  return { changes: res.rowsAffected, lastId: Number(res.lastInsertRowid ?? 0) };
-}
-
-/** Run `fn` inside a write transaction; rolls back on throw. */
-export async function tx(fn) {
-  const t = await db.transaction('write');
-  try {
-    const result = await fn(t);
-    await t.commit();
-    return result;
-  } catch (err) {
-    try {
-      await t.rollback();
-    } catch {
-      /* already rolled back */
-    }
-    throw err;
-  }
-}
-
-export async function closeDb() {
-  db.close();
-}
-
-export default { db, initDb, all, get, run, tx, closeDb };
+export default {
+  db,
+  adapter,
+  getDialect,
+  initDb,
+  all,
+  get,
+  run,
+  tx,
+  healthCheck,
+  closeDb,
+  getSchemaVersion,
+  applyMigration,
+  insertIgnore,
+};

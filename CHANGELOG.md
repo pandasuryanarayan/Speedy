@@ -77,3 +77,13 @@ loosely follows [Keep a Changelog](https://keepachangelog.com).
 ## [1.0.0]
 - Initial release: real-time 1:1 and group messaging, receipts, presence, attachments, search,
   hardened sessions, 14 API tests.
+## 2.0.0 — 2026-12-26
+
+Reformed Speedy into an **Admin-controlled, multi-provider "UPI-for-Chat" core rail**:
+
+- **Phase 1:** Pluggable DB adapter (`sqlite` + native `postgres`), multi-provider schema (`providers`, `global_handle`, `(provider_id, username_lower)`), `/v1` API versioning (with deprecated `/api` alias), dynamic per-provider CORS, extracted `apps/reference-web/`.
+- **Phase 2:** Hosted Auth (default) + optional BYOA (`POST /v1/auth/token-exchange`), dual-key rotation, 4-layer RBAC, Super-Admin kill-switches (suspend provider, freeze chat, force disconnect), and `master_admin` → `super_admin` Dual-Control legal access requests & grants.
+- **Phase 3:** Cross-provider discovery (`POST /v1/users/lookup`), message-request consent gate, Transactional Outbox + Redis presence/Streams, jittered `server:reconnect`, debounced typing, HMAC webhooks with circuit breaker/DLQ/replay, SHA-256 hash-chaining, immutable `message_history`, Ed25519 evidence bundles, and WORM archival.
+- **Phase 4:** Headless JS/TS SDK (`packages/sdk-js`), mobile SDK parity specs (`packages/sdks`), pluggable encrypted local / S3 SigV4 storage with presigned uploads, per-provider VAPID push keys, Developer Portal API (`/v1/portal/*`).
+- **Phase 5:** Billing-ready usage metering (`provider_usage_daily`, `usage_events`), WebRTC call sessions + coturn HMAC ICE credentials, first-class streaming bots, broadcast channels (`subscriber` role), structured message types (`card`, `poll`, `payment`, `location`), heuristic phishing link safety scanner, and PostgreSQL 16 + Redis 7 production compose stack.
+

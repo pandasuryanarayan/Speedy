@@ -12,8 +12,20 @@ usersRouter.use(requireAuth);
 usersRouter.get(
   '/search',
   asyncHandler(async (req, res) => {
-    const { q, limit } = parse(schemas.searchUsers, req.query);
-    res.json({ data: { users: await users.searchUsers(q, req.user.id, limit) } });
+    const { q, limit, scope } = parse(schemas.searchUsers, req.query);
+    res.json({
+      data: { users: await users.searchUsers(q, req.user.id, limit, { scope, providerId: req.user.provider_id }) },
+    });
+  }),
+);
+
+/** Blinded cross-provider discovery by global handle or SHA-256 phone/email hash. */
+usersRouter.post(
+  '/lookup',
+  writeLimiter,
+  asyncHandler(async (req, res) => {
+    const input = parse(schemas.lookupUsers, req.body);
+    res.json({ data: { users: await users.lookupUsers(input, req.user.id) } });
   }),
 );
 

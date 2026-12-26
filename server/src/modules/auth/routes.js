@@ -2,7 +2,7 @@ import { Router } from 'express';
 import config from '../../config.js';
 import { asyncHandler, unauthorized } from '../../lib/errors.js';
 import { parse, schemas } from '../../lib/validate.js';
-import { requireAuth, invalidateSessionCache } from '../../middleware/auth.js';
+import { requireAuth, requireProviderApiKey, resolveProviderContext, invalidateSessionCache } from '../../middleware/auth.js';
 import { authLimiter, csrfProtection } from '../../middleware/security.js';
 import { randomToken } from '../../lib/crypto.js';
 import * as auth from './service.js';
@@ -20,7 +20,6 @@ function setSessionCookies(res, { refreshToken }) {
     path: config.cookiePath,
     maxAge: config.refreshTokenTtl * 1000,
   });
-  // Readable by JS on purpose: this is the double-submit CSRF token, not a secret.
   res.cookie(config.csrfCookieName, randomToken(24), {
     httpOnly: false,
     secure: isSecureCookie,
@@ -35,11 +34,18 @@ function clearSessionCookies(res) {
   res.clearCookie(config.csrfCookieName, { path: '/' });
 }
 
-const ctxOf = (req) => ({ req, ip: req.ip, userAgent: req.get('user-agent') });
+const ctxOf = (req) => ({
+  req,
+  provider: req.provider,
+  isSandboxKey: req.isSandboxKey,
+  ip: req.ip,
+  userAgent: req.get('user-agent'),
+});
 
 authRouter.post(
   '/register',
   authLimiter,
+  resolveProviderContext,
   asyncHandler(async (req, res) => {
     const input = parse(schemas.register, req.body);
     const result = await auth.register(input, ctxOf(req));
@@ -51,11 +57,27 @@ authRouter.post(
 authRouter.post(
   '/login',
   authLimiter,
+  resolveProviderContext,
   asyncHandler(async (req, res) => {
     const input = parse(schemas.login, req.body);
     const result = await auth.login(input, ctxOf(req));
-    setSessionCookies(res, result);
+    if (result.accessToken) setSessionCookies(res, result);
     res.json({ data: result });
+  }),
+);
+
+/**
+ * BYOA server-to-server token exchange.
+ * Provider backend presents `X-Provider-Key` + `externalUserId` and gets back
+ * a standard Speedy session token pair identical to Hosted Auth.
+ */
+authRouter.post(
+  '/token-exchange',
+  requireProviderApiKey,
+  asyncHandler(async (req, res) => {
+    const input = parse(schemas.tokenExchange, req.body);
+    const result = await auth.tokenExchange(req.provider, input, ctxOf(req));
+    res.status(200).json({ data: result });
   }),
 );
 

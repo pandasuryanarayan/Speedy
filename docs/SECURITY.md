@@ -247,3 +247,13 @@ Backups are only as good as their restore. Restore one into a scratch directory 
 
 Open a private security advisory on the repository rather than a public issue. Please include a
 reproduction and the affected version.
+
+## Speedy 2.0 Security Additions
+
+- **Multi-Provider Isolation:** Every user, session, attachment, report, and rate limit is scoped by `provider_id`; dynamic CORS only allows origins registered on active providers.
+- **Zero-Downtime Key Rotation:** Providers hold `api_key_primary_hash` and `api_key_secondary_hash` (SHA-256 hashed only, never stored in plaintext).
+- **4-Layer RBAC:** Enforced server-side across Platform (`master_admin`, `super_admin`, `compliance_officer`, `platform_support`), Provider (`provider_owner`, `provider_dev`, `provider_moderator`), User (`user`, `bot`, `guest`), and Chat (`owner`, `admin`, `member`, `subscriber`).
+- **Dual-Control Break-Glass:** `super_admin` cannot decrypt chats or export legal evidence without a time-bound, Ed25519-signed grant approved by `master_admin` (with MFA when enabled or `CUSTODY_REQUIRE_MFA=true`). Self-approval is explicitly rejected.
+- **Tamper-Evident Chain of Custody:** Messages and `audit_log` rows are SHA-256 hash-chained (`prev_hash` → `message_hash` / `entry_hash`). Edits, deletes, and moderation removals archive original ciphertext in immutable `message_history`. Exported bundles are Ed25519-signed and written write-once to WORM storage (`S3 Object Lock COMPLIANCE` or `0444` local WORM dir).
+- **Outbound Webhook Security:** Signed with HMAC-SHA256 (`X-Speedy-Signature`), SSRF-checked through `lib/safe-fetch.js`, retried with exponential backoff, dead-lettered after max attempts, and protected by an automatic circuit breaker.
+- **Abuse & Phishing Defences:** First-contact cross-app DMs enter a `pending` message-request state until accepted; bots cannot initiate unsolicited DMs; heuristic URL scanner flags raw-IP, credentialed, punycode, and executable links.

@@ -172,7 +172,7 @@ export function peoplePicker({ title, confirmText = 'Start chat', excludeIds = [
 
     const doSearch = debounce(async (q) => {
       try {
-        const data = await api.get(`/api/users/search?q=${encodeURIComponent(q)}&limit=20`);
+        const data = await api.get(`/v1/users/search?q=${encodeURIComponent(q)}&limit=20`);
         renderResults(data.users);
       } catch (err) {
         toastError(err);
@@ -320,7 +320,7 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
         try {
           if (file.size > 10 * 1024 * 1024) throw new Error('Image must be under 10 MB');
           const attachment = await api.upload(file);
-          const data = await api.put('/api/users/me/avatar', { attachmentId: attachment.id });
+          const data = await api.put('/v1/users/me/avatar', { attachmentId: attachment.id });
           state.user = { ...state.user, ...data.user };
           onUpdated?.(data.user);
           renderHero();
@@ -342,7 +342,7 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
   const save = async () => {
     errorEl.textContent = '';
     try {
-      const data = await api.patch('/api/users/me', {
+      const data = await api.patch('/v1/users/me', {
         displayName: nameInput.value.trim(),
         about: aboutInput.value.trim(),
       });
@@ -395,7 +395,7 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
               const email = await promptDialog({ title: 'Email address', label: 'We use it only for verification and password reset', value: state.user.email || '', placeholder: 'you@example.com', confirmText: 'Save', maxLength: 160 });
               if (!email) return;
               try {
-                const data = await api.patch('/api/auth/email', { email });
+                const data = await api.patch('/v1/auth/email', { email });
                 state.user = { ...state.user, ...data.user };
                 onUpdated?.(data.user);
                 toast('Email saved — check your inbox to confirm');
@@ -423,7 +423,7 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
           ),
           h('button', { class: 'btn btn-sm', text: 'Enable', onclick: () => onNotifications?.() }),
         ),
-        state.user.role === 'admin'
+        ['super_admin', 'master_admin', 'admin'].includes(state.user.role)
           ? h(
               'div',
               { class: 'info-row' },
@@ -475,7 +475,7 @@ export function profileModal({ state, onUpdated, onLogout, onNotifications, onSe
                   'This permanently deletes your profile, sessions, memberships and uploaded files. Messages you sent stay in other people\u2019s conversations, without your name. This cannot be undone.',
                 confirmText: 'Delete my account',
                 onSubmit: async (password) => {
-                  await api.del('/api/users/me', { password });
+                  await api.del('/v1/users/me', { password });
                 },
               });
               if (done) {
@@ -507,7 +507,7 @@ export function securityModal({ state, onChanged }) {
 
   const renderState = async () => {
     try {
-      const data = await api.get('/api/auth/mfa');
+      const data = await api.get('/v1/auth/mfa');
       const { mfa } = data;
       if (mfa.policy === 'off') {
         body.replaceChildren(h('p', { class: 'muted', text: 'Two-factor authentication is disabled on this instance.' }));
@@ -525,7 +525,7 @@ export function securityModal({ state, onChanged }) {
             text: 'Turn off two-factor',
             onclick: async () => {
               try {
-                await api.post('/api/auth/mfa/disable', { password: password.value });
+                await api.post('/v1/auth/mfa/disable', { password: password.value });
                 toast('Two-factor disabled');
                 onChanged?.();
                 renderState();
@@ -538,7 +538,7 @@ export function securityModal({ state, onChanged }) {
         return;
       }
 
-      const start = await api.post('/api/auth/mfa/setup', {});
+      const start = await api.post('/v1/auth/mfa/setup', {});
       const code = h('input', { class: 'input', placeholder: '123456', inputmode: 'numeric', maxlength: '6' });
       const error = h('span', { class: 'field-error' });
       const codes = h('div');
@@ -553,7 +553,7 @@ export function securityModal({ state, onChanged }) {
           text: 'Enable two-factor',
           onclick: async () => {
             try {
-              const result = await api.post('/api/auth/mfa/enable', { code: code.value.trim() });
+              const result = await api.post('/v1/auth/mfa/enable', { code: code.value.trim() });
               codes.replaceChildren(
                 h('h5', { class: 'muted', text: 'Save these backup codes — each works once' }),
                 h('div', { class: 'backup-codes' }, ...result.backupCodes.map((c) => h('code', { text: c }))),
@@ -589,7 +589,7 @@ export function adminModal({ state }) {
 
   const load = async () => {
     try {
-      const [overview, reports] = await Promise.all([api.get('/api/admin/overview'), api.get('/api/admin/reports?status=open')]);
+      const [overview, reports] = await Promise.all([api.get('/v1/admin/overview'), api.get('/v1/admin/reports?status=open')]);
       stats.replaceChildren(
         ...[
           ['Open reports', overview.openReports],
@@ -630,7 +630,7 @@ export function adminModal({ state }) {
 
   const resolve = async (id, action) => {
     try {
-      await api.post(`/api/admin/reports/${id}/resolve`, { action });
+      await api.post(`/v1/admin/reports/${id}/resolve`, { action });
       toast('Report resolved');
       load();
     } catch (err) {
@@ -680,7 +680,7 @@ export function galleryModal({ chat, onOpenImage, onDownload, unlockHeaders }) {
   const load = async () => {
     panel.replaceChildren(h('p', { class: 'muted', text: 'Loading…' }));
     try {
-      const data = await api.get(`/api/chats/${chat.id}/media?type=${tab}&limit=60`, { headers: unlockHeaders });
+      const data = await api.get(`/v1/chats/${chat.id}/media?type=${tab}&limit=60`, { headers: unlockHeaders });
       const items = data.items || [];
       if (!items.length) {
         panel.replaceChildren(
@@ -777,7 +777,7 @@ export async function sessionsModal() {
 
   const load = async () => {
     try {
-      const data = await api.get('/api/auth/sessions');
+      const data = await api.get('/v1/auth/sessions');
       list.replaceChildren(
         ...data.sessions.map((s) =>
           h(
@@ -795,7 +795,7 @@ export async function sessionsModal() {
                   class: 'btn btn-sm btn-danger',
                   text: 'Revoke',
                   onclick: async () => {
-                    await api.del(`/api/auth/sessions/${s.id}`).catch(toastError);
+                    await api.del(`/v1/auth/sessions/${s.id}`).catch(toastError);
                     load();
                   },
                 }),
@@ -835,7 +835,7 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
               });
               if (!ok) return;
               try {
-                const data = await api.del(`/api/chats/${detail.id}/members/${m.id}`);
+                const data = await api.del(`/v1/chats/${detail.id}/members/${m.id}`);
                 render(data.chat);
                 onChanged?.();
               } catch (err) {
@@ -853,7 +853,7 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
             html: icon('crown'),
             onclick: async () => {
               try {
-                const data = await api.patch(`/api/chats/${detail.id}/members/${m.id}`, {
+                const data = await api.patch(`/v1/chats/${detail.id}/members/${m.id}`, {
                   role: m.role === 'admin' ? 'member' : 'admin',
                 });
                 render(data.chat);
@@ -906,7 +906,7 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
                     });
                     if (!ids.length) return;
                     try {
-                      const data = await api.post(`/api/chats/${detail.id}/members`, { memberIds: ids });
+                      const data = await api.post(`/v1/chats/${detail.id}/members`, { memberIds: ids });
                       render(data.chat);
                       onChanged?.();
                       toast('Members added');
@@ -931,7 +931,7 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
               });
               if (!ok) return;
               try {
-                await api.post(`/api/chats/${detail.id}/leave`, {});
+                await api.post(`/v1/chats/${detail.id}/leave`, {});
                 ref.close();
                 onLeft?.(detail.id);
               } catch (err) {
@@ -957,7 +957,7 @@ export function groupInfoModal({ chat, me, onChanged, onLeft }) {
           const title = await promptDialog({ title: 'Rename group', label: 'Group name', value: chat.title });
           if (!title) return;
           try {
-            const data = await api.patch(`/api/chats/${chat.id}`, { title });
+            const data = await api.patch(`/v1/chats/${chat.id}`, { title });
             render(data.chat);
             onChanged?.();
           } catch (err) {

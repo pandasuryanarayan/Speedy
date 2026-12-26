@@ -1,117 +1,52 @@
-# Deploying Speedy
+# Deploying Speedy 2.0
 
-Speedy is designed to be cloned and hosted by anyone — no managed service required. Pick the path
-that matches your environment.
-
-## 1. One command on a VPS (Docker)
+## 1. Quick Local Development (SQLite)
 
 ```bash
-git clone <your-fork-url> speedy && cd speedy
-sudo ./install.sh
+npm install
+npm run seed          # seeds default, appa.chat (hosted), appb.chat (byoa) + demo users
+npm start             # http://localhost:3000 (API at /v1, demo UI at /)
 ```
 
-`install.sh` checks Docker, generates `.env` with a fresh `JWT_SECRET` and `MESSAGE_KEY`, builds the
-image and starts the container. Visit the URL it prints.
+Set `SERVE_REFERENCE_APP=false` to run purely headless.
 
-## 2. Production with TLS (Caddy + Redis)
+## 2. Production Stack (PostgreSQL 16 + Redis 7 + Caddy TLS)
 
 ```bash
 cp .env.example .env
-# set PUBLIC_ORIGIN=https://chat.example.com and leave the secrets blank
-node scripts/setup.js --force --origin https://chat.example.com
+# Set PUBLIC_ORIGIN, JWT_SECRET, MESSAGE_KEY, POSTGRES_PASSWORD, MASTER_ADMIN_USERNAMES, SUPER_ADMIN_USERNAMES
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Point an A record at the server first; Caddy obtains a Let's Encrypt certificate automatically.
-Redis is included so several app instances can share socket rooms later.
+Migrations run automatically on startup via `server/src/db/migrate.js` (`schema_migrations` table on PostgreSQL, `PRAGMA user_version` on SQLite).
 
-## 3. Without Docker (Node 20+)
+## 3. Object Storage & WORM Archival (S3 / R2 / MinIO)
+
+```env
+STORAGE_BACKEND=s3
+S3_ENDPOINT=https://s3.amazonaws.com
+S3_REGION=ap-south-1
+S3_BUCKET=speedy-media-prod
+S3_WORM_BUCKET=speedy-worm-legal-prod
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...
+```
+
+Enable **S3 Object Lock (Compliance Mode)** on `S3_WORM_BUCKET` so not even root DBAs or Super-Admins can alter archived Chain of Custody exports.
+
+## 4. Dual-Control Custody Keys (Ed25519)
+
+Generate a permanent Ed25519 keypair for production evidence signing (store private key in KMS/Vault):
 
 ```bash
-npm ci --omit=dev
-node scripts/setup.js
-NODE_ENV=production node server/src/index.js
+node -e "const c=require('crypto');const p=c.generateKeyPairSync('ed25519',{publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}});console.log(p.privateKey);console.log(p.publicKey);"
 ```
 
-Run it under systemd or pm2 so it restarts on failure, and put nginx/Caddy in front for TLS:
+Set `CUSTODY_SIGNING_PRIVATE_KEY`, `CUSTODY_SIGNING_PUBLIC_KEY`, `CUSTODY_KEY_ID`, and `CUSTODY_REQUIRE_MFA=true`.
 
-```ini
-[Unit]
-Description=Speedy
-After=network.target
+## 5. Backups & Health
 
-[Service]
-WorkingDirectory=/opt/speedy
-EnvironmentFile=/opt/speedy/.env
-ExecStart=/usr/bin/node server/src/index.js
-Restart=always
-User=speedy
-NoNewPrivileges=true
-ProtectSystem=strict
-ReadWritePaths=/opt/speedy/data
-
-[Install]
-WantedBy=multi-user.target
-```
-
-## Configuration
-
-Everything is environment variables — see `.env.example`. The ones people actually change:
-
-| Variable | Why |
-| --- | --- |
-| `PUBLIC_ORIGIN` | Origin checks and cookie security depend on it; must match the URL users type |
-| `ALLOW_REGISTRATION` | Set `false` once your team has accounts |
-| `ADMIN_USERNAMES` | Comma-separated usernames promoted to admin at boot (moderation console) |
-| `MFA_POLICY` | `off`, `optional` or `required` |
-| `REQUIRE_EMAIL_VERIFICATION` | Needs SMTP configured |
-| `SMTP_*` | Password reset and email verification |
-| `ALERT_WEBHOOK_URL` | Slack-compatible webhook for security events |
-| `CLAMAV_HOST` | Enables malware scanning of uploads |
-| `REDIS_URL` | Shares socket rooms across instances |
-| `VAPID_*` | Enables browser push notifications (`npm run vapid`) |
-
-## Backups
-
-```bash
-docker compose exec speedy node scripts/backup.js --out /app/data/backups --keep 14
-```
-
-Or from cron on a bare-metal install:
-
-```cron
-15 3 * * * cd /opt/speedy && DATA_DIR=/opt/speedy/data node scripts/backup.js --keep 14 >> /var/log/speedy-backup.log 2>&1
-```
-
-Restore (into a stopped instance):
-
-```bash
-docker compose stop speedy
-docker compose run --rm speedy node scripts/restore.js --from /app/data/backups/<stamp> --force
-docker compose start speedy
-```
-
-## Upgrades
-
-```bash
-git pull
-docker compose up -d --build     # migrations run automatically on boot
-```
-
-Migrations are additive and versioned (`PRAGMA user_version`); a failed migration rolls back and the
-process exits non-zero rather than serving a half-migrated schema.
-
-## Health and monitoring
-
-- `GET /healthz` → `{ status, version, uptime, env }`, `503` if the database is unreachable.
-- Point your uptime monitor at `/healthz`.
-- Ship the audit log (`SELECT * FROM audit_log`) to your SIEM, or set `ALERT_WEBHOOK_URL` and the
-  important events (token replay, lockouts, malware, account deletion) arrive in Slack.
-
-## Scaling notes
-
-- Single instance: in-process presence and rate limits.
-- Several instances: set `REDIS_URL` so Socket.IO shares rooms; move rate limiting to a shared store
-  and presence to Redis as well (interfaces are isolated in `realtime/` and `lib/presence.js`).
-- Storage: local disk. Swap `modules/attachments/service.js` for S3-compatible storage when you
-  outgrow one node — the signed-URL scheme already matches that model.
+- Health check: `GET /healthz` returns `{ status, version, uptime, env, db, storage, redis }` (`503` on DB failure).
+- SQLite online backups (DB + encrypted uploads + WORM dir): `npm run backup -- --keep 14`
+- PostgreSQL backups: `pg_dump "$DATABASE_URL" > speedy-$(date +%F).sql`
+- Ensure NTP clock synchronization (`chrony` / `systemd-timesyncd`) on all production hosts for court-defensible UTC timestamps.

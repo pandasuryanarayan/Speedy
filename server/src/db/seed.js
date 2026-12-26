@@ -1,29 +1,13 @@
 import config from '../config.js';
 import logger from '../lib/logger.js';
-import { get, closeDb } from './index.js';
+import { get, run, closeDb } from './index.js';
 import { migrate } from './migrate.js';
 import * as auth from '../modules/auth/service.js';
 import * as chats from '../modules/chats/service.js';
 import * as messages from '../modules/messages/service.js';
+import * as providers from '../modules/providers/service.js';
 
 const DEMO_PASSWORD = 'speedy-demo-123';
-
-const PEOPLE = [
-  { username: 'surya', displayName: 'Suryanarayan Panda', about: 'Building Speedy' },
-  { username: 'alice', displayName: 'Alice Sharma', about: 'Design at Northwind' },
-  { username: 'bob', displayName: 'Bob Mehta', about: 'Backend, coffee, cricket' },
-  { username: 'carol', displayName: 'Carol Iyer', about: 'On the road' },
-  { username: 'dev', displayName: 'Dev Patel', about: 'QA and chaos engineering' },
-];
-
-const DEMO_MESSAGES = [
-  ['alice', 'Hey! The new chat UI is live on staging 👀'],
-  ['surya', 'Just opened it. The message bubbles look so much cleaner.'],
-  ['alice', 'Right? I kept it minimal — one accent colour, generous spacing.'],
-  ['surya', 'Nice. Did you also fix the read receipts?'],
-  ['alice', 'Yep, double ticks now actually update in real time.'],
-  ['surya', 'Perfect. I will review the PR tonight.'],
-];
 
 export async function seed({ quiet = false } = {}) {
   await migrate({ quiet: true });
@@ -34,42 +18,100 @@ export async function seed({ quiet = false } = {}) {
     return { skipped: true };
   }
 
+  // Create two demo apps ("App A" hosted, "App B" BYOA-capable) to demonstrate UPI-style cross-app chat.
+  const appA = await providers.createProvider({
+    slug: 'appa',
+    name: 'App A Chat',
+    domain: 'appa.chat',
+    authMode: 'hosted',
+    planTier: 'pro',
+    crossProviderEnabled: true,
+    allowedOrigins: [config.publicOrigin],
+  });
+  const appB = await providers.createProvider({
+    slug: 'appb',
+    name: 'App B Messenger',
+    domain: 'appb.chat',
+    authMode: 'byoa',
+    planTier: 'pro',
+    crossProviderEnabled: true,
+    allowedOrigins: [config.publicOrigin],
+  });
+
+  // Hosted users on default provider (platform roles + demo UI login)
+  const defaultPeople = [
+    { username: 'master', displayName: 'Master Custodian', about: 'Root approval authority', role: 'master_admin' },
+    { username: 'surya', displayName: 'Suryanarayan Panda', about: 'Building Speedy 2.0', role: 'super_admin' },
+    { username: 'dev', displayName: 'Dev Patel', about: 'Compliance & QA', role: 'compliance_officer' },
+  ];
   const ids = {};
-  for (const person of PEOPLE) {
+  for (const person of defaultPeople) {
     const result = await auth.register({ ...person, password: DEMO_PASSWORD });
+    await run('UPDATE users SET role = ? WHERE id = ?', [person.role, result.user.id]);
     ids[person.username] = result.user.id;
   }
 
-  const direct = await chats.createDirectChat(ids.surya, ids.alice);
-  for (const [from, body] of DEMO_MESSAGES) {
-    await messages.sendMessage(ids[from], { chatId: direct.id, type: 'text', body });
-  }
+  // Hosted users on App A
+  const alice = await auth.register(
+    { username: 'alice', displayName: 'Alice Sharma', password: DEMO_PASSWORD },
+    { provider: appA.provider },
+  );
+  const carol = await auth.register(
+    { username: 'carol', displayName: 'Carol Iyer', password: DEMO_PASSWORD },
+    { provider: appA.provider },
+  );
+  await providers.addProviderMember(appA.provider.id, alice.user.id, 'provider_owner');
+  ids.alice = alice.user.id;
+  ids.carol = carol.user.id;
 
+  // BYOA user on App B (exchanged through App B's server key)
+  const appBRow = await providers.getProvider(appB.provider.id);
+  const bob = await auth.tokenExchange(appBRow, {
+    externalUserId: 'ext-bob-001',
+    username: 'bob',
+    displayName: 'Bob Mehta',
+    about: 'On App B Messenger',
+  });
+  ids.bob = bob.user.id;
+
+  // Cross-provider 1:1 chat between alice@appa.chat and bob@appb.chat
+  const crossChat = await chats.createDirectChat(ids.alice, { handle: 'bob@appb.chat' });
+  await messages.sendMessage(ids.alice, {
+    chatId: crossChat.id,
+    type: 'text',
+    body: 'Hey Bob! Messaging you from App A straight to App B over Speedy Rail.',
+  });
+  await chats.respondToMessageRequest(ids.bob, crossChat.id, true);
+  await messages.sendMessage(ids.bob, {
+    chatId: crossChat.id,
+    type: 'text',
+    body: 'Works seamlessly — just like UPI across apps!',
+  });
+
+  // Cross-provider group chat
   const group = await chats.createGroupChat(ids.surya, {
-    title: 'Weekend Trip 🏔',
+    title: 'Speedy UPI Rail Launch',
     memberIds: [ids.alice, ids.bob, ids.carol],
   });
-  const groupChat = [
-    ['alice', 'Booked the cottage for Saturday. 4 beds, 2 baths.'],
-    ['bob', 'Legend. I will drive, can take three people.'],
-    ['carol', 'I am in. Bringing the trekking poles.'],
-    ['surya', 'Adding a shared checklist tonight.'],
-  ];
-  for (const [from, body] of groupChat) {
-    await messages.sendMessage(ids[from], { chatId: group.id, type: 'text', body });
-  }
+  await messages.sendMessage(ids.surya, { chatId: group.id, type: 'text', body: 'Welcome everyone across default, App A, and App B.' });
 
-  const bobChat = await chats.createDirectChat(ids.surya, ids.bob);
-  await messages.sendMessage(ids.bob, { chatId: bobChat.id, type: 'text', body: 'Deploy at 6pm? I can watch the dashboards.' });
-  await messages.sendMessage(ids.surya, { chatId: bobChat.id, type: 'text', body: 'Works for me. I will trigger it.' });
-
-  const carolChat = await chats.createDirectChat(ids.surya, ids.carol);
-  await messages.sendMessage(ids.carol, { chatId: carolChat.id, type: 'text', body: 'Reached Manali. Sending photos soon!' });
-  await messages.sendMessage(ids.carol, { chatId: carolChat.id, type: 'text', body: 'Also, the new app feels fast on 3G 👌' });
+  // Broadcast channel
+  const channel = await chats.createChannel(ids.surya, {
+    title: 'Platform Status',
+    description: 'Read-only announcements from Speedy Core Admin',
+    subscriberIds: [ids.alice, ids.bob, ids.carol, ids.dev],
+  });
+  await messages.sendMessage(ids.surya, { chatId: channel.id, type: 'text', body: 'Speedy 2.0 core switch online.' });
 
   if (!quiet) {
     logger.info(
-      { accounts: PEOPLE.map((p) => p.username), password: DEMO_PASSWORD, db: config.dbFile },
+      {
+        providers: ['default (speedy.local)', 'appa (appa.chat, hosted)', 'appb (appb.chat, byoa)'],
+        accounts: ['master@speedy.local', 'surya@speedy.local', 'dev@speedy.local', 'alice@appa.chat', 'carol@appa.chat', 'bob@appb.chat (byoa)'],
+        password: DEMO_PASSWORD,
+        appAApiKey: appA.credentials.apiKey,
+        appBApiKey: appB.credentials.apiKey,
+      },
       'seed complete',
     );
   }

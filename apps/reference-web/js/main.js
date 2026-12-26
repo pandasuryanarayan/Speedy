@@ -148,7 +148,7 @@ function render(current) {
 /* ------------------------------- data ------------------------------- */
 async function refreshChats() {
   try {
-    const data = await api.get('/api/chats');
+    const data = await api.get('/v1/chats');
     setState({ chats: data.chats });
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return showAuth();
@@ -169,7 +169,7 @@ async function ensureUnlocked(chat) {
   return unlockModal({
     title: chat.title,
     onSubmit: async (password) => {
-      const res = await api.post(`/api/chats/${chat.id}/unlock`, { password });
+      const res = await api.post(`/v1/chats/${chat.id}/unlock`, { password });
       if (res.unlockToken) state.unlocks.set(chat.id, res.unlockToken);
     },
   });
@@ -177,10 +177,10 @@ async function ensureUnlocked(chat) {
 
 async function openChat(chatId, { keepScroll = false } = {}) {
   try {
-    const detail = await api.get(`/api/chats/${chatId}`);
+    const detail = await api.get(`/v1/chats/${chatId}`);
     if (!(await ensureUnlocked(detail.chat))) return;
 
-    const page = await api.get(`/api/chats/${chatId}/messages?limit=40`, { headers: chatHeaders(chatId) });
+    const page = await api.get(`/v1/chats/${chatId}/messages?limit=40`, { headers: chatHeaders(chatId) });
     setState({
       activeChatId: chatId,
       chat: detail.chat,
@@ -212,7 +212,7 @@ async function loadOlder() {
   if (!state.cursor || state.loadingMessages) return;
   setState({ loadingMessages: true });
   try {
-    const page = await api.get(`/api/chats/${state.activeChatId}/messages?before=${state.cursor}&limit=40`, {
+    const page = await api.get(`/v1/chats/${state.activeChatId}/messages?before=${state.cursor}&limit=40`, {
       headers: chatHeaders(state.activeChatId),
     });
     const existing = new Set(state.messages.map((m) => m.id));
@@ -328,7 +328,7 @@ async function deliver(payload) {
   }
 
   try {
-    const data = await api.post(`/api/chats/${payload.chatId}/messages`, payload, {
+    const data = await api.post(`/v1/chats/${payload.chatId}/messages`, payload, {
       headers: chatHeaders(payload.chatId),
     });
     return { ok: true, message: data.message };
@@ -391,7 +391,7 @@ async function editMessage(message) {
   const body = await promptDialog({ title: 'Edit message', label: 'New text', value: message.body, confirmText: 'Save', maxLength: 4000 });
   if (!body || body === message.body) return;
   try {
-    const data = await api.patch(`/api/messages/${message.id}`, { body });
+    const data = await api.patch(`/v1/messages/${message.id}`, { body });
     upsertMessage(data.message);
   } catch (err) {
     toastError(err);
@@ -407,7 +407,7 @@ async function deleteMessage(message) {
   });
   if (!ok) return;
   try {
-    await api.del(`/api/messages/${message.id}`);
+    await api.del(`/v1/messages/${message.id}`);
     upsertMessage({ ...message, deletedAt: Date.now(), body: '', attachment: null });
   } catch (err) {
     toastError(err);
@@ -416,7 +416,7 @@ async function deleteMessage(message) {
 
 async function reactToMessage(message, emoji) {
   try {
-    const data = await api.post(`/api/messages/${message.id}/reactions`, { emoji });
+    const data = await api.post(`/v1/messages/${message.id}/reactions`, { emoji });
     upsertMessage(data.message);
   } catch (err) {
     toastError(err);
@@ -464,7 +464,7 @@ async function newChat() {
   const ids = await peoplePicker({ title: 'New chat', confirmText: 'Start chat' });
   if (!ids.length) return;
   try {
-    const data = await api.post('/api/chats/direct', { userId: ids[0] });
+    const data = await api.post('/v1/chats/direct', { userId: ids[0] });
     await refreshChats();
     await openChat(data.chat.id);
   } catch (err) {
@@ -478,7 +478,7 @@ async function newGroup() {
   const ids = await peoplePicker({ title: `Add members to “${title}”`, confirmText: 'Create group', multi: true });
   if (!ids.length) return;
   try {
-    const data = await api.post('/api/chats/group', { title, memberIds: ids });
+    const data = await api.post('/v1/chats/group', { title, memberIds: ids });
     await refreshChats();
     await openChat(data.chat.id);
   } catch (err) {
@@ -489,7 +489,7 @@ async function newGroup() {
 async function refreshChatDetail(chatId) {
   await refreshChats();
   try {
-    const detail = await api.get(`/api/chats/${chatId}`);
+    const detail = await api.get(`/v1/chats/${chatId}`);
     if (state.activeChatId === chatId) setState({ chat: detail.chat });
   } catch (err) {
     toastError(err);
@@ -498,7 +498,7 @@ async function refreshChatDetail(chatId) {
 
 async function unblockPeer(chat) {
   try {
-    await api.del(`/api/users/${chat.peer.id}/block`);
+    await api.del(`/v1/users/${chat.peer.id}/block`);
     toast(`${chat.title} unblocked`);
     await refreshChatDetail(chat.id);
   } catch (err) {
@@ -508,9 +508,9 @@ async function unblockPeer(chat) {
 
 async function togglePin(chat) {
   try {
-    await api.patch(`/api/chats/${chat.id}/pin`, { pinned: !chat.pinned });
+    await api.patch(`/v1/chats/${chat.id}/pin`, { pinned: !chat.pinned });
     await refreshChats();
-    const detail = await api.get(`/api/chats/${chat.id}`);
+    const detail = await api.get(`/v1/chats/${chat.id}`);
     setState({ chat: detail.chat });
     toast(chat.pinned ? 'Chat unpinned' : 'Chat pinned to top');
   } catch (err) {
@@ -529,14 +529,14 @@ async function toggleLock(chat) {
           message: `Choose a PIN of 4 to 6 digits. You will need it to open “${chat.title}” again — it is separate from your account password.`,
           confirmText: 'Lock chat',
           onSubmit: async (pin) => {
-            const data = await api.post(`/api/chats/${chat.id}/lock`, { locked: true, pin });
+            const data = await api.post(`/v1/chats/${chat.id}/lock`, { locked: true, pin });
             state.user = { ...state.user, pinSet: true };
             return data;
           },
         });
         if (!created) return;
       } else {
-        await api.post(`/api/chats/${chat.id}/lock`, { locked: true });
+        await api.post(`/v1/chats/${chat.id}/lock`, { locked: true });
       }
       state.unlocks.delete(chat.id);
       setState({ panelOpen: false });
@@ -552,14 +552,14 @@ async function toggleLock(chat) {
       message: `Enter your PIN to remove the lock from “${chat.title}”.`,
       confirmText: 'Remove lock',
       onSubmit: async (pin) => {
-        await api.post(`/api/chats/${chat.id}/lock`, { locked: false, pin });
+        await api.post(`/v1/chats/${chat.id}/lock`, { locked: false, pin });
       },
     });
     if (!removed) return;
     state.unlocks.delete(chat.id);
     toast('Lock removed');
     await refreshChats();
-    const detail = await api.get(`/api/chats/${chat.id}`);
+    const detail = await api.get(`/v1/chats/${chat.id}`);
     setState({ chat: detail.chat });
   } catch (err) {
     toastError(err);
@@ -568,7 +568,7 @@ async function toggleLock(chat) {
 
 async function hideMessageForMe(message) {
   try {
-    await api.post(`/api/messages/${message.id}/hide`, {});
+    await api.post(`/v1/messages/${message.id}/hide`, {});
     setState({ messages: state.messages.filter((m) => m.id !== message.id) });
     toast('Message removed for you');
   } catch (err) {
@@ -590,7 +590,7 @@ async function reportMessage(message) {
   const choice = await reportModal({ message });
   if (!choice) return;
   try {
-    await api.post('/api/reports', { messageId: message.id, reason: choice.reason });
+    await api.post('/v1/reports', { messageId: message.id, reason: choice.reason });
     toast('Report sent to the moderators');
   } catch (err) {
     toastError(err);
@@ -619,7 +619,7 @@ async function enableNotifications() {
   // If the instance also has Web Push configured, subscribe so messages still
   // arrive when the tab is closed.
   try {
-    const { enabled, publicKey } = await api.get('/api/push/key');
+    const { enabled, publicKey } = await api.get('/v1/push/key');
     if (!enabled || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
     const registration = await navigator.serviceWorker.register('/sw.js');
     const existing = await registration.pushManager.getSubscription();
@@ -627,7 +627,7 @@ async function enableNotifications() {
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(publicKey),
     }));
-    await api.post('/api/push/subscribe', { subscription: subscription.toJSON() });
+    await api.post('/v1/push/subscribe', { subscription: subscription.toJSON() });
   } catch {
     /* local notifications still work without push */
   }
@@ -648,7 +648,7 @@ function openProfile() {
     onLogout: logout,
     onSecurity: () => {
       document.querySelector('.modal-backdrop')?.remove();
-      securityModal({ state, onChanged: () => api.get('/api/auth/me').then((d) => setState({ user: d.user })).catch(() => {}) });
+      securityModal({ state, onChanged: () => api.get('/v1/auth/me').then((d) => setState({ user: d.user })).catch(() => {}) });
     },
     onNotifications: () => {
       document.querySelector('.modal-backdrop')?.remove();
@@ -760,7 +760,7 @@ function wireSocket(socket) {
     refreshChats();
     if (state.activeChatId) {
       api
-        .get(`/api/chats/${state.activeChatId}`)
+        .get(`/v1/chats/${state.activeChatId}`)
         .then((data) => setState({ chat: data.chat }))
         .catch(() => {});
     }

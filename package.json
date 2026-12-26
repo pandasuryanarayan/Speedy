@@ -1,8 +1,8 @@
 {
   "name": "speedy-chat",
-  "version": "1.5.1",
+  "version": "2.0.0",
   "private": true,
-  "description": "Speedy - a production-ready WhatsApp-style chat app (Node.js, Socket.IO, SQLite, vanilla ES modules).",
+  "description": "Speedy 2.0 - Admin-controlled, multi-provider UPI-for-Chat core rail (Node.js, Socket.IO, Pluggable PostgreSQL/SQLite, Dual-Control Custody).",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -12,8 +12,8 @@
     "dev": "node --watch server/src/index.js",
     "migrate": "node server/src/db/migrate.js",
     "seed": "node server/src/db/seed.js",
-    "test": "node --test --test-concurrency=1 server/tests/",
-    "test:watch": "node --test --watch server/tests/",
+    "test": "node --test --test-concurrency=1 server/tests/*.test.js",
+    "test:watch": "node --test --watch server/tests/*.test.js",
     "backup": "node scripts/backup.js",
     "restore": "node scripts/restore.js",
     "vapid": "node scripts/vapid.js",
@@ -21,11 +21,15 @@
   },
   "keywords": [
     "chat",
-    "whatsapp",
+    "messaging-rail",
+    "multi-tenant",
+    "interoperability",
+    "upi-for-chat",
     "socket.io",
     "express",
+    "postgresql",
     "sqlite",
-    "realtime"
+    "chain-of-custody"
   ],
   "author": "Suryanarayan Panda",
   "license": "Apache-2.0",
@@ -40,6 +44,7 @@
     "jose": "^6.2.15",
     "multer": "^2.5.0",
     "nodemailer": "^10.3.1",
+    "pg": "^8.23.0",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "redis": "^6.3.1",

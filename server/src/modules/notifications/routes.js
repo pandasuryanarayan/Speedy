@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import config from '../../config.js';
 import { asyncHandler } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
-import { isPushConfigured, removeSubscription, saveSubscription } from '../../lib/push.js';
+import { getPushConfigForProvider, removeSubscription, saveSubscription } from '../../lib/push.js';
 
 export const pushRouter = Router();
 pushRouter.use(requireAuth);
@@ -10,14 +9,19 @@ pushRouter.use(requireAuth);
 pushRouter.get(
   '/key',
   asyncHandler(async (req, res) => {
-    res.json({ data: { enabled: isPushConfigured(), publicKey: config.push.publicKey || null } });
+    const cfg = await getPushConfigForProvider(req.user.provider_id);
+    res.json({ data: { enabled: cfg.enabled, publicKey: cfg.publicKey, customProviderKey: cfg.custom } });
   }),
 );
 
 pushRouter.post(
   '/subscribe',
   asyncHandler(async (req, res) => {
-    const result = await saveSubscription(req.user.id, req.body?.subscription);
+    const result = await saveSubscription(req.user.id, req.body?.subscription, {
+      providerId: req.user.provider_id,
+      platform: req.body?.platform || 'web',
+      deviceToken: req.body?.deviceToken || null,
+    });
     res.status(201).json({ data: result || { id: null } });
   }),
 );

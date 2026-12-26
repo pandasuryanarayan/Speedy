@@ -4,7 +4,7 @@ import logger from './logger.js';
 /**
  * Fire-and-forget security alerting to a Slack-compatible webhook. Every audit
  * event that matters is also pushed here, so an operator learns about a token
- * replay or a burst of lockouts without watching the log.
+ * replay, lockout, provider suspension, or dual-control legal access event.
  */
 const IMPORTANT = new Set([
   'auth.refresh_reuse',
@@ -13,8 +13,15 @@ const IMPORTANT = new Set([
   'auth.session_absolute_timeout',
   'account.deleted',
   'admin.user_disabled',
+  'admin.provider_suspended',
+  'admin.chat_frozen',
   'moderation.message_removed',
   'security.malware_detected',
+  'custody.access_requested',
+  'custody.access_approved',
+  'custody.access_revoked',
+  'custody.bundle_exported',
+  'webhook.circuit_opened',
 ]);
 
 export const shouldAlert = (action) => IMPORTANT.has(action);

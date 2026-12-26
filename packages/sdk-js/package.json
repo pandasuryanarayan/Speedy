@@ -1,0 +1,18 @@
+{
+  "name": "@speedy-chat/sdk",
+  "version": "2.0.0",
+  "description": "Official headless JavaScript/TypeScript SDK for Speedy Core Chat Rail (Web, Node.js, React Native).",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": ["src", "README.md"],
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -4,6 +4,7 @@ import config from '../../config.js';
 import { asyncHandler, unauthorized } from '../../lib/errors.js';
 import { verifyAttachmentToken } from '../../lib/signed.js';
 import { contentDisposition, INLINE_SAFE } from '../../lib/files.js';
+import { parse, schemas } from '../../lib/validate.js';
 import { authenticateRequest, requireAuth } from '../../middleware/auth.js';
 import { uploadLimiter } from '../../middleware/security.js';
 import * as attachments from './service.js';
@@ -28,18 +29,36 @@ const upload = multer({
 });
 
 attachmentsRouter.post(
+  '/presign',
+  requireAuth,
+  uploadLimiter,
+  asyncHandler(async (req, res) => {
+    const input = parse(schemas.presignUpload, req.body);
+    res.json({
+      data: await attachments.requestPresignedUpload({
+        userId: req.user.id,
+        providerId: req.user.provider_id,
+        ...input,
+      }),
+    });
+  }),
+);
+
+attachmentsRouter.post(
   '/',
   requireAuth,
   uploadLimiter,
   upload.single('file'),
   asyncHandler(async (req, res) => {
-    const dto = await attachments.storeUpload({ userId: req.user.id, file: req.file });
+    const dto = await attachments.storeUpload({
+      userId: req.user.id,
+      providerId: req.user.provider_id,
+      file: req.file,
+    });
     res.status(201).json({ data: { attachment: dto } });
   }),
 );
 
-// Browsers cannot attach an Authorization header to <img> or a download link,
-// so this route also accepts the short-lived signature that DTOs embed.
 attachmentsRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
@@ -50,8 +69,6 @@ attachmentsRouter.get(
     } else {
       const verified = verifyAttachmentToken(req.params.id, req.query.t);
       if (!verified) {
-        // Someone pasted or bookmarked a dead link: give them a page they can
-        // act on instead of a wall of JSON.
         if ((req.get('accept') || '').includes('text/html')) {
           return res.status(401).type('html').send(deadLinkPage());
         }

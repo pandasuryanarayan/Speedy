@@ -19,8 +19,8 @@ chatsRouter.post(
   '/direct',
   writeLimiter,
   asyncHandler(async (req, res) => {
-    const { userId } = parse(schemas.createDirectChat, req.body);
-    res.status(201).json({ data: { chat: await chats.createDirectChat(req.user.id, userId) } });
+    const input = parse(schemas.createDirectChat, req.body);
+    res.status(201).json({ data: { chat: await chats.createDirectChat(req.user.id, input) } });
   }),
 );
 
@@ -30,6 +30,15 @@ chatsRouter.post(
   asyncHandler(async (req, res) => {
     const input = parse(schemas.createGroupChat, req.body);
     res.status(201).json({ data: { chat: await chats.createGroupChat(req.user.id, input) } });
+  }),
+);
+
+chatsRouter.post(
+  '/channel',
+  writeLimiter,
+  asyncHandler(async (req, res) => {
+    const input = parse(schemas.createChannel, req.body);
+    res.status(201).json({ data: { chat: await chats.createChannel(req.user.id, input) } });
   }),
 );
 
@@ -44,8 +53,24 @@ chatsRouter.patch(
   '/:id',
   writeLimiter,
   asyncHandler(async (req, res) => {
-    const { title } = parse(schemas.updateChat, req.body);
-    res.json({ data: { chat: await chats.updateChat(req.user.id, req.params.id, { title }) } });
+    const input = parse(schemas.updateChat, req.body);
+    res.json({ data: { chat: await chats.updateChat(req.user.id, req.params.id, input) } });
+  }),
+);
+
+chatsRouter.post(
+  '/:id/accept',
+  writeLimiter,
+  asyncHandler(async (req, res) => {
+    res.json({ data: await chats.respondToMessageRequest(req.user.id, req.params.id, true) });
+  }),
+);
+
+chatsRouter.post(
+  '/:id/reject',
+  writeLimiter,
+  asyncHandler(async (req, res) => {
+    res.json({ data: await chats.respondToMessageRequest(req.user.id, req.params.id, false) });
   }),
 );
 
@@ -53,8 +78,8 @@ chatsRouter.post(
   '/:id/members',
   writeLimiter,
   asyncHandler(async (req, res) => {
-    const { memberIds } = parse(schemas.addMembers, req.body);
-    res.json({ data: { chat: await chats.addMembers(req.user.id, req.params.id, memberIds) } });
+    const { memberIds, role } = parse(schemas.addMembers, req.body);
+    res.json({ data: { chat: await chats.addMembers(req.user.id, req.params.id, memberIds, role) } });
   }),
 );
 
@@ -70,7 +95,7 @@ chatsRouter.patch(
   '/:id/members/:userId',
   writeLimiter,
   asyncHandler(async (req, res) => {
-    const role = req.body?.role === 'admin' ? 'admin' : 'member';
+    const role = ['admin', 'member', 'subscriber'].includes(req.body?.role) ? req.body.role : 'member';
     res.json({ data: { chat: await chats.setRole(req.user.id, req.params.id, req.params.userId, role) } });
   }),
 );

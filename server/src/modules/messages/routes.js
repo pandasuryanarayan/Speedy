@@ -7,20 +7,17 @@ import * as messages from './service.js';
 
 export const messagesRouter = Router();
 
-/** Locked chats accept a short-lived token minted by POST /chats/:id/unlock. */
 const unlockOf = (req) => req.get('x-chat-unlock') || undefined;
-
-// requireAuth is applied per route (not via router.use) so that unknown /api
-// paths still fall through to the JSON 404 handler instead of a 401.
 
 messagesRouter.get(
   '/chats/:chatId/messages',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const { before, limit } = parse(schemas.listMessages, req.query);
+    const { before, after_seq, limit } = parse(schemas.listMessages, req.query);
     res.json({
       data: await messages.listMessages(req.user.id, req.params.chatId, {
         before,
+        after_seq,
         limit,
         unlockToken: unlockOf(req),
       }),
@@ -35,7 +32,9 @@ messagesRouter.post(
   asyncHandler(async (req, res) => {
     const input = parse(schemas.sendMessage, { ...req.body, chatId: req.params.chatId, unlock: unlockOf(req) });
     input.unlockToken = input.unlock;
-    res.status(201).json({ data: { message: await messages.sendMessage(req.user.id, input) } });
+    res.status(201).json({
+      data: { message: await messages.sendMessage(req.user.id, input, { sessionId: req.sessionId }) },
+    });
   }),
 );
 
@@ -64,8 +63,8 @@ messagesRouter.patch(
   requireAuth,
   writeLimiter,
   asyncHandler(async (req, res) => {
-    const { body } = parse(schemas.editMessage, req.body);
-    res.json({ data: { message: await messages.editMessage(req.user.id, req.params.id, body) } });
+    const { body, metadata, streamStatus } = parse(schemas.editMessage, req.body);
+    res.json({ data: { message: await messages.editMessage(req.user.id, req.params.id, body, { metadata, streamStatus }) } });
   }),
 );
 

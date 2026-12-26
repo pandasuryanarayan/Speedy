@@ -41,7 +41,7 @@ export function createInfoPanel({ onClose, onChanged, onLeft, onBlocked, onUnblo
       paint(mediaCache.get(chatId));
     } else {
       strip.replaceChildren(h('span', { class: 'media-empty', text: 'Loading…' }));
-      api.get(`/api/chats/${chatId}/media?type=image&limit=3`)
+      api.get(`/v1/chats/${chatId}/media?type=image&limit=3`)
         .then((data) => {
           mediaCache.set(chatId, data.items || []);
           paint(data.items || []);
@@ -124,7 +124,7 @@ export function createInfoPanel({ onClose, onChanged, onLeft, onBlocked, onUnblo
             text: chat.muted ? 'Unmute' : 'Mute',
             onclick: async () => {
               try {
-                await api.patch(`/api/chats/${chat.id}/mute`, { muted: !chat.muted });
+                await api.patch(`/v1/chats/${chat.id}/mute`, { muted: !chat.muted });
                 toast(chat.muted ? 'Unmuted' : 'Muted');
                 onChanged?.();
               } catch (err) { toastError(err); }
@@ -150,7 +150,7 @@ export function createInfoPanel({ onClose, onChanged, onLeft, onBlocked, onUnblo
                     text: 'Unblock',
                     onclick: async () => {
                       try {
-                        await api.del(`/api/users/${chat.peer.id}/block`);
+                        await api.del(`/v1/users/${chat.peer.id}/block`);
                         toast(`${chat.title} unblocked`);
                         onUnblocked?.(chat.id);
                       } catch (err) {
@@ -170,7 +170,7 @@ export function createInfoPanel({ onClose, onChanged, onLeft, onBlocked, onUnblo
                       });
                       if (!ok) return;
                       try {
-                        await api.post(`/api/users/${chat.peer.id}/block`, {});
+                        await api.post(`/v1/users/${chat.peer.id}/block`, {});
                         toast('Contact blocked');
                         onBlocked?.(chat.id);
                       } catch (err) {
@@ -198,7 +198,7 @@ export function createInfoPanel({ onClose, onChanged, onLeft, onBlocked, onUnblo
               const ok = await confirmDialog({ title: 'Leave group', message: `Leave ${chat.title}?`, confirmText: 'Leave', danger: true });
               if (!ok) return;
               try {
-                await api.post(`/api/chats/${chat.id}/leave`, {});
+                await api.post(`/v1/chats/${chat.id}/leave`, {});
                 onLeft?.(chat.id);
               } catch (err) { toastError(err); }
             },
