@@ -4,22 +4,24 @@ Speedy 2.0 enforces a strict **4-layer Role-Based Access Control** model in code
 
 ---
 
-## Layer 1 — Platform Level (Core Operations Team)
+## Layer 1 — Admin Hierarchy (Core Operations Team)
 
-| Role | Scope | Operational Controls | Decrypt Chats / Legal Export? |
-| --- | --- | --- | --- |
-| **`master_admin`** | Global (Root Custodian) | Full visibility, assigns Layer-1 roles, approves/denies/revokes legal access requests (with MFA) | **Approves & grants** temporary access; does not self-approve |
-| **`super_admin`** | Global (Platform Operator) | Create/suspend providers, rate limits, quotas, freeze chats, ban/disconnect users, moderation queue | **Blocked by default.** Requires active signed grant from `master_admin` |
-| **`compliance_officer`** | Global (Legal/Audit) | Read-only reports, audit log, chain verification, request/export evidence | **Blocked by default.** Requires active signed grant from `master_admin` |
-| **`platform_support`** | Global (Ops/Debug) | View provider config, users metadata, usage metrics, connection health | **Never** |
+Each higher level **strictly includes** everything inside the levels below it (`platform_support ⊂ compliance_officer ⊂ super_admin ⊂ master_admin`). Client apps are referred to as **Instant Chat Platforms** in the Admin UI.
+
+| Level | Role | Demo Account | Operational Controls | Private Chat Review / Export? |
+| --- | --- | --- | --- | --- |
+| Level 1 | **`master_admin`** | `master@speedy.local` | Everything below + assigns admin roles (`PATCH /v1/admin/users/:id/role`) & approves/denies/revokes private chat requests (with MFA) | **Approves & grants** temporary access; cannot self-approve |
+| Level 2 | **`super_admin`** | `surya@speedy.local` | Everything below + adds/edits/pauses Instant Chat Platforms, limits, locks chats, pauses/signs out users, resolves safety reports | **Blocked by default.** Requires active signed grant from `master_admin` |
+| Level 3 | **`compliance_officer`** | `dev@speedy.local` | Everything below + view-only safety reports, activity history (audit log), chat integrity checks, request/export evidence | **Blocked by default.** Requires active signed grant from `master_admin` |
+| Level 4 | **`platform_support`** | `support@speedy.local` | View-only overview, Instant Chat Platforms list, usage analytics, people directory, and chats metadata (no message text) | **Never** |
 
 Bootstrap roles via environment variables at startup (`MASTER_ADMIN_USERNAMES`, `SUPER_ADMIN_USERNAMES`, `COMPLIANCE_USERNAMES`, `SUPPORT_USERNAMES`, or legacy `ADMIN_USERNAMES`).
 
 ---
 
-## Layer 2 — Provider Level (B2B App Customers)
+## Layer 2 — Instant Chat Platform Team (Provider Tenants)
 
-Stored in `provider_members(provider_id, user_id, role)` and strictly isolated to their own `provider_id`. Providers **cannot** override platform bans, suspensions, or connection limits.
+Stored in `provider_members(provider_id, user_id, role)` and strictly isolated to their own `provider_id`. Platforms **cannot** override admin bans, suspensions, or connection limits.
 
 | Role | Capabilities |
 | --- | --- |

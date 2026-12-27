@@ -701,7 +701,8 @@ test('SERVICE_ROLE isolation separates public, portal, admin APIs and static web
     assert.equal((await adminSrv.get('/v1/providers/public')).status, 404);
     const adminHtml = await adminSrv.get('/');
     assert.equal(adminHtml.status, 200);
-    assert.ok(adminHtml.text.includes('Speedy Platform Admin'));
+    assert.ok(adminHtml.text.includes('Speedy Admin Console'));
+    assert.ok(adminHtml.text.includes('./css/admin.css'));
     assert.equal(adminHtml.text.includes('chat.css'), false);
     assert.equal(adminHtml.text.includes('Developer Portal'), false);
   } finally {
@@ -718,7 +719,7 @@ test('SERVICE_ROLE isolation separates public, portal, admin APIs and static web
     assert.equal(rAdmin.status, 302);
     assert.equal(rAdmin.location, '/admin/');
     assert.ok((await allSrv.get('/portal/')).text.includes('Speedy Developer Portal'));
-    assert.ok((await allSrv.get('/admin/')).text.includes('Speedy Platform Admin'));
+    assert.ok((await allSrv.get('/admin/')).text.includes('Speedy Admin Console'));
     assert.ok((await allSrv.get('/')).text.includes('./css/chat.css'));
     assert.equal((await allSrv.get('/shared/css/base.css')).status, 200);
     assert.equal((await allSrv.get('/shared/css/console.css')).status, 200);
@@ -726,5 +727,64 @@ test('SERVICE_ROLE isolation separates public, portal, admin APIs and static web
     await allSrv.close();
   }
 });
+
+test('Nested admin hierarchy: platform_support ⊂ compliance_officer ⊂ super_admin ⊂ master_admin', async () => {
+  const mkOperator = async (username, role) => {
+    const res = await api('/v1/auth/register', {
+      method: 'POST',
+      body: { username, displayName: username, password: 'StrongPassword!123' },
+    });
+    assert.equal(res.status, 201);
+    await api(`/v1/admin/users/${res.data.user.id}/role`, {
+      method: 'PATCH',
+      token: masterToken,
+      body: { role },
+    });
+    const login = await api('/v1/auth/login', {
+      method: 'POST',
+      body: { username, password: 'StrongPassword!123' },
+    });
+    return { id: res.data.user.id, token: login.data.accessToken };
+  };
+
+  const support = await mkOperator('hier_support', 'platform_support');
+  const compliance = await mkOperator('hier_compliance', 'compliance_officer');
+
+  // Level 4 (Platform Support): overview, providers, usage, users, chats allowed; reports/audit/custody blocked
+  assert.equal((await api('/v1/admin/overview', { token: support.token })).status, 200);
+  assert.equal((await api('/v1/admin/providers', { token: support.token })).status, 200);
+  assert.equal((await api('/v1/admin/usage', { token: support.token })).status, 200);
+  assert.equal((await api('/v1/admin/users', { token: support.token })).status, 200);
+  assert.equal((await api('/v1/admin/chats', { token: support.token })).status, 200);
+  assert.equal((await api('/v1/admin/reports', { token: support.token })).status, 403);
+  assert.equal((await api('/v1/admin/audit-log', { token: support.token })).status, 403);
+  assert.equal((await api('/v1/custody/requests', { token: support.token })).status, 403);
+
+  // Level 3 (Compliance Officer): strictly includes everything Support has + reports/audit/custody; mutating ops blocked
+  assert.equal((await api('/v1/admin/overview', { token: compliance.token })).status, 200);
+  assert.equal((await api('/v1/admin/providers', { token: compliance.token })).status, 200);
+  assert.equal((await api('/v1/admin/usage', { token: compliance.token })).status, 200);
+  assert.equal((await api('/v1/admin/users', { token: compliance.token })).status, 200);
+  assert.equal((await api('/v1/admin/chats', { token: compliance.token })).status, 200);
+  assert.equal((await api('/v1/admin/reports', { token: compliance.token })).status, 200);
+  assert.equal((await api('/v1/admin/audit-log', { token: compliance.token })).status, 200);
+  assert.equal((await api('/v1/custody/requests', { token: compliance.token })).status, 200);
+  assert.equal((await api(`/v1/admin/users/${support.id}/disable`, { method: 'POST', token: compliance.token, body: { disabled: true } })).status, 403);
+  assert.equal((await api(`/v1/admin/users/${support.id}/role`, { method: 'PATCH', token: compliance.token, body: { role: 'super_admin' } })).status, 403);
+
+  // Level 2 (Super Admin): cannot assign roles
+  assert.equal((await api(`/v1/admin/users/${support.id}/role`, { method: 'PATCH', token: superToken, body: { role: 'compliance_officer' } })).status, 403);
+
+  // Level 1 (Master Admin): adminsOnly filter returns only platform staff accounts
+  const teamRes = await api('/v1/admin/users?adminsOnly=true', { token: masterToken });
+  assert.equal(teamRes.status, 200);
+  const roles = new Set(teamRes.data.users.map((u) => u.role));
+  assert.equal(roles.has('user'), false);
+  assert.ok(roles.has('master_admin'));
+  assert.ok(roles.has('super_admin'));
+  assert.ok(roles.has('compliance_officer'));
+  assert.ok(roles.has('platform_support'));
+});
+
 
 

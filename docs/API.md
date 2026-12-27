@@ -194,16 +194,16 @@
 | `POST` | `/v1/admin/providers` | `super_admin`, `master_admin` | Registers new provider & returns primary/sandbox API keys + webhook secret once. |
 | `PATCH` | `/v1/admin/providers/:id` | `super_admin`, `master_admin` | Updates limits, quotas, `status` (`active`/`suspended`), `crossProviderEnabled`. |
 | `POST` | `/v1/admin/providers/:id/disconnect` | `super_admin`, `master_admin` | Kill-switch: instantly drops all live WebSockets for that provider. |
-| `GET` | `/v1/admin/users?q=&providerId=` | `master_admin`, `super_admin`, `platform_support` | Lists/filters users globally. |
+| `GET` | `/v1/admin/users?q=&providerId=&adminsOnly=` | All platform roles | Lists/filters users globally across Instant Chat Platforms (`adminsOnly=true` lists only the 4 admin roles). |
 | `POST` | `/v1/admin/users/:id/disable` | `super_admin`, `master_admin` | Global ban/unban + revokes sessions & drops sockets. |
 | `PATCH` | `/v1/admin/users/:id/role` | **`master_admin` only** | Assigns Layer-1 platform role. |
 | `POST` | `/v1/admin/users/:id/disconnect` | `super_admin`, `master_admin` | Kill-switch: revokes sessions & disconnects user sockets immediately. |
-| `GET` | `/v1/admin/chats?q=&providerId=&crossProvider=&limit=` | All platform roles | Lists conversations with provider attribution (**metadata ONLY — never returns message plaintext**). |
+| `GET` | `/v1/admin/chats?q=&providerId=&crossProvider=&limit=` | All platform roles | Lists conversations with Instant Chat Platform attribution (**metadata ONLY — never returns message plaintext**). |
 | `POST` | `/v1/admin/chats/:id/freeze` | `super_admin`, `master_admin` | Kill-switch: freezes/unfreezes conversation globally. |
-| `GET` | `/v1/admin/reports?status=&providerId=` | `master_admin`, `super_admin`, `compliance_officer` | Global moderation queue. |
+| `GET` | `/v1/admin/reports?status=&providerId=` | `master_admin`, `super_admin`, `compliance_officer` | Global safety reports queue. |
 | `POST` | `/v1/admin/reports/:id/resolve` | `super_admin`, `master_admin` | Resolves report (`dismiss`, `remove-message`, `disable-user`). |
-| `GET` | `/v1/admin/usage?days=30` | `master_admin`, `super_admin`, `platform_support` | Cross-provider usage metrics summary. |
-| `GET` | `/v1/admin/audit-log?providerId=&action=&limit=` | `master_admin`, `super_admin`, `compliance_officer` | Hash-chained immutable audit log viewer (camelCase DTOs). |
+| `GET` | `/v1/admin/usage?days=30` | All platform roles | Cross-platform operational usage analytics summary. |
+| `GET` | `/v1/admin/audit-log?providerId=&action=&limit=` | `master_admin`, `super_admin`, `compliance_officer` | Hash-chained immutable activity history viewer (camelCase DTOs). |
 
 ---
 

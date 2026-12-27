@@ -159,13 +159,16 @@ export async function overview() {
   };
 }
 
-export async function listUsers(query = '', limit = 50, { providerId = null } = {}) {
+export async function listUsers(query = '', limit = 50, { providerId = null, adminsOnly = false } = {}) {
   const needle = `%${String(query).toLowerCase()}%`;
   const params = [needle, needle, needle, needle];
-  let scope = '';
+  const filters = [];
   if (providerId) {
-    scope = 'AND provider_id = ?';
+    filters.push('AND provider_id = ?');
     params.push(providerId);
+  }
+  if (adminsOnly) {
+    filters.push("AND role IN ('master_admin', 'super_admin', 'compliance_officer', 'platform_support', 'admin')");
   }
   params.push(limit);
 
@@ -173,7 +176,7 @@ export async function listUsers(query = '', limit = 50, { providerId = null } = 
     `SELECT id, provider_id, username, global_handle, user_type, display_name, email, role, is_disabled, created_at, last_seen_at
      FROM users
      WHERE (LOWER(username) LIKE ? OR LOWER(display_name) LIKE ? OR LOWER(global_handle) LIKE ? OR LOWER(COALESCE(email, '')) LIKE ?)
-       ${scope}
+       ${filters.join(' ')}
      ORDER BY created_at DESC LIMIT ?`,
     params,
   );

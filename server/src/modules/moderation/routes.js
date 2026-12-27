@@ -64,11 +64,13 @@ adminRouter.get(
   requirePlatformRole(
     PLATFORM_ROLES.MASTER_ADMIN,
     PLATFORM_ROLES.SUPER_ADMIN,
+    PLATFORM_ROLES.COMPLIANCE_OFFICER,
     PLATFORM_ROLES.PLATFORM_SUPPORT,
   ),
   asyncHandler(async (req, res) => {
     const providerId = req.query.providerId ? String(req.query.providerId) : null;
-    res.json({ data: { users: await moderation.listUsers(String(req.query.q || ''), 50, { providerId }) } });
+    const adminsOnly = req.query.adminsOnly === 'true' || req.query.adminsOnly === '1';
+    res.json({ data: { users: await moderation.listUsers(String(req.query.q || ''), 50, { providerId, adminsOnly }) } });
   }),
 );
 
@@ -172,6 +174,7 @@ adminRouter.get(
   requirePlatformRole(
     PLATFORM_ROLES.MASTER_ADMIN,
     PLATFORM_ROLES.SUPER_ADMIN,
+    PLATFORM_ROLES.COMPLIANCE_OFFICER,
     PLATFORM_ROLES.PLATFORM_SUPPORT,
   ),
   asyncHandler(async (req, res) => {

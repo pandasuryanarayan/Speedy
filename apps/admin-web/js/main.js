@@ -40,8 +40,8 @@ function showDenied(user) {
       h(
         'div',
         { class: 'gate-card' },
-        h('h2', { text: 'Administrator access required' }),
-        h('p', { text: `Signed in as ${user.globalHandle || user.username} (${user.role}). Only Layer-1 platform administrators may access this console.` }),
+        h('h2', { text: 'Admin access required' }),
+        h('p', { text: `You are signed in as ${user.globalHandle || user.username}. Only Master Admin, Super Admin, Compliance Officer, or Platform Support accounts can open this area.` }),
         h('button', { type: 'button', class: 'btn btn-primary btn-block', text: 'Sign out', onclick: logout }),
       ),
     ),

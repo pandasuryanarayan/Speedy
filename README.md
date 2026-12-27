@@ -133,8 +133,8 @@ Run `npm run seed && npm start` — three strictly separated apps load on separa
 | URL | App Directory | Audience | Seeded Demo Accounts |
 | --- | --- | --- | --- |
 | `http://localhost:3000/` | [`apps/reference-web/`](apps/reference-web) | **End Users** (zero portal/admin code) | `carol@appa.chat`, `alice@appa.chat` |
-| `http://localhost:3000/portal/` | [`apps/portal-web/`](apps/portal-web) | **Providers** (zero admin/chat code) | `alice@appa.chat` (`provider_owner`) |
-| `http://localhost:3000/admin/` | [`apps/admin-web/`](apps/admin-web) | **Platform Operators** (zero portal/chat code) | `master@speedy.local`, `surya@speedy.local`, `dev@speedy.local` |
+| `http://localhost:3000/portal/` | [`apps/portal-web/`](apps/portal-web) | **Instant Chat Platforms** (zero admin/chat code) | `alice@appa.chat` (`provider_owner`) |
+| `http://localhost:3000/admin/` | [`apps/admin-web/`](apps/admin-web) | **Admin Team** (4 nested roles, zero portal/chat code) | `master@speedy.local`, `surya@speedy.local`, `dev@speedy.local`, `support@speedy.local` |
 
 ### 2. Isolated Production (`SERVICE_ROLE=public|portal|admin`)
 

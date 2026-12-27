@@ -36,11 +36,12 @@ export async function seed({ quiet = false } = {}) {
     allowedOrigins: [config.publicOrigin],
   });
 
-  // Hosted users on default provider (platform roles + demo UI login)
+  // Hosted users on default provider (4 platform roles using the same demo password)
   const defaultPeople = [
-    { username: 'master', displayName: 'Master Custodian', about: 'Root approval authority', role: 'master_admin' },
-    { username: 'surya', displayName: 'Suryanarayan Panda', about: 'Building Speedy 2.0', role: 'super_admin' },
-    { username: 'dev', displayName: 'Dev Patel', about: 'Compliance & QA', role: 'compliance_officer' },
+    { username: 'master', displayName: 'Master Admin', about: 'Top approval & team authority', role: 'master_admin' },
+    { username: 'surya', displayName: 'Suryanarayan Panda', about: 'Super Admin — daily operations', role: 'super_admin' },
+    { username: 'dev', displayName: 'Dev Patel', about: 'Compliance Officer — reviews & records', role: 'compliance_officer' },
+    { username: 'support', displayName: 'Support Specialist', about: 'Platform Support — monitoring', role: 'platform_support' },
   ];
   const ids = {};
   for (const person of defaultPeople) {
@@ -105,7 +106,7 @@ export async function seed({ quiet = false } = {}) {
     logger.info(
       {
         providers: ['default (speedy.local)', 'appa (appa.chat, hosted)', 'appb (appb.chat, byoa)'],
-        accounts: ['master@speedy.local', 'surya@speedy.local', 'dev@speedy.local', 'alice@appa.chat', 'carol@appa.chat', 'bob@appb.chat (byoa)'],
+        accounts: ['master@speedy.local', 'surya@speedy.local', 'dev@speedy.local', 'support@speedy.local', 'alice@appa.chat', 'carol@appa.chat', 'bob@appb.chat (byoa)'],
         password: DEMO_PASSWORD,
         appAApiKey: appA.credentials.apiKey,
         appBApiKey: appB.credentials.apiKey,
