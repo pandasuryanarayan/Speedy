@@ -226,7 +226,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
                   'tr',
                   {},
                   h('th', { text: 'Provider' }),
-                  h('th', { text: 'Plan' }),
                   h('th', { text: 'Messages' }),
                   h('th', { text: 'Cross-App' }),
                   h('th', { text: 'Webhooks' }),
@@ -242,7 +241,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
                     'tr',
                     {},
                     h('td', {}, h('strong', { text: p.name }), h('div', { class: 'small muted', text: p.slug })),
-                    h('td', {}, pill(p.planTier || 'standard', 'brand')),
                     h('td', { text: fmtNum(p.messagesSent) }),
                     h('td', { text: fmtNum(p.crossAppMessages) }),
                     h('td', { text: fmtNum(p.webhookDeliveries) }),
@@ -295,7 +293,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
               [
                 { label: 'Slug', key: 'slug' },
                 { label: 'Name', key: 'name' },
-                { label: 'Plan', key: 'planTier' },
                 { label: 'Messages', key: 'messagesSent' },
                 { label: 'CrossAppMessages', key: 'crossAppMessages' },
                 { label: 'WebhookDeliveries', key: 'webhookDeliveries' },
@@ -313,7 +310,7 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
         ),
       ),
       role === 'compliance_officer'
-        ? h('div', { class: 'ws-note', text: 'Usage billing metrics are restricted to platform_support, super_admin, and master_admin.' })
+        ? h('div', { class: 'ws-note', text: 'Operational usage analytics are restricted to platform_support, super_admin, and master_admin.' })
         : usageBody,
     );
 
@@ -356,7 +353,7 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
                 'tr',
                 {},
                 h('th', { text: 'Provider' }),
-                h('th', { text: 'Auth / Plan' }),
+                h('th', { text: 'Auth' }),
                 h('th', { text: 'Status' }),
                 h('th', { text: 'Cross-App' }),
                 h('th', { text: 'Quotas' }),
@@ -372,7 +369,7 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
                   'tr',
                   {},
                   h('td', {}, h('strong', { text: p.name }), h('div', { class: 'small muted', text: `${p.slug} · ${p.domain}` })),
-                  h('td', {}, pill(p.authMode, p.authMode === 'byoa' ? 'brand' : 'neutral'), ' ', pill(p.planTier, 'neutral')),
+                  h('td', {}, pill(p.authMode, p.authMode === 'byoa' ? 'brand' : 'neutral')),
                   h('td', {}, pill(p.status, p.status === 'active' ? 'success' : 'danger')),
                   h('td', {}, pill(p.crossProviderEnabled ? 'Enabled' : 'Disabled', p.crossProviderEnabled ? 'success' : 'warning')),
                   h('td', { class: 'small', text: `${fmtNum(p.rateLimitRpm)} rpm · ${fmtNum(p.maxConnections)} conn · ${Math.round((p.maxUploadBytes || 0) / 1048576)} MB` }),
@@ -445,7 +442,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
       const nameIn = h('input', { class: 'input', placeholder: 'Acme Chat App', required: 'true' });
       const domainIn = h('input', { class: 'input', placeholder: 'acme.chat', required: 'true' });
       const authModeIn = h('select', { class: 'select-input' }, h('option', { value: 'hosted', text: 'Hosted Auth (default)' }), h('option', { value: 'byoa', text: 'BYOA (token exchange)' }));
-      const planIn = h('select', { class: 'select-input' }, ...['sandbox', 'free', 'standard', 'pro', 'enterprise'].map((t) => h('option', { value: t, text: t, selected: t === 'standard' })));
       const originsIn = h('input', { class: 'input', placeholder: 'https://app.acme.chat, http://localhost:5173' });
       const webhookIn = h('input', { class: 'input', placeholder: 'https://api.acme.chat/webhooks/speedy' });
       const rpmIn = h('input', { class: 'input', type: 'number', value: '600', min: '10' });
@@ -466,7 +462,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
           h('label', { class: 'field' }, h('span', { text: 'Display Name' }), nameIn),
           h('label', { class: 'field' }, h('span', { text: 'Handle Domain' }), domainIn),
           h('label', { class: 'field' }, h('span', { text: 'Auth Mode' }), authModeIn),
-          h('label', { class: 'field' }, h('span', { text: 'Plan Tier' }), planIn),
           h('label', { class: 'field' }, h('span', { text: 'Rate Limit (RPM)' }), rpmIn),
           h('label', { class: 'field' }, h('span', { text: 'Max Connections' }), connIn),
           h('label', { class: 'field' }, h('span', { text: 'Max Upload (MB)' }), uploadMbIn),
@@ -491,7 +486,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
                   name: nameIn.value.trim(),
                   domain: domainIn.value.trim(),
                   authMode: authModeIn.value,
-                  planTier: planIn.value,
                   allowedOrigins: originsIn.value.split(',').map((s) => s.trim()).filter(Boolean),
                   webhookUrl: webhookIn.value.trim() || null,
                   rateLimitRpm: Number(rpmIn.value) || 600,
@@ -528,7 +522,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
     const openEditProviderModal = (p, onDone) => {
       const nameIn = h('input', { class: 'input', value: p.name });
       const authIn = h('select', { class: 'select-input' }, h('option', { value: 'hosted', text: 'hosted', selected: p.authMode === 'hosted' }), h('option', { value: 'byoa', text: 'byoa', selected: p.authMode === 'byoa' }));
-      const planIn = h('select', { class: 'select-input' }, ...['sandbox', 'free', 'standard', 'pro', 'enterprise', 'platform'].map((t) => h('option', { value: t, text: t, selected: p.planTier === t })));
       const rpmIn = h('input', { class: 'input', type: 'number', value: String(p.rateLimitRpm || 600) });
       const connIn = h('input', { class: 'input', type: 'number', value: String(p.maxConnections || 10000) });
       const uploadMbIn = h('input', { class: 'input', type: 'number', value: String(Math.round((p.maxUploadBytes || 10485760) / 1048576)) });
@@ -549,7 +542,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
           { class: 'ws-form-grid' },
           h('label', { class: 'field' }, h('span', { text: 'Display Name' }), nameIn),
           h('label', { class: 'field' }, h('span', { text: 'Auth Mode' }), authIn),
-          h('label', { class: 'field' }, h('span', { text: 'Plan Tier' }), planIn),
           h('label', { class: 'field' }, h('span', { text: 'Rate Limit (RPM)' }), rpmIn),
           h('label', { class: 'field' }, h('span', { text: 'Max Connections' }), connIn),
           h('label', { class: 'field' }, h('span', { text: 'Max Upload (MB)' }), uploadMbIn),
@@ -578,7 +570,6 @@ export function createAdminConsole({ user, onOpenSecurity, onToggleTheme, themeL
                 await api.patch(`/v1/admin/providers/${p.id}`, {
                   name: nameIn.value.trim(),
                   authMode: authIn.value,
-                  planTier: planIn.value,
                   rateLimitRpm: Number(rpmIn.value),
                   maxConnections: Number(connIn.value),
                   maxUploadBytes: Number(uploadMbIn.value) * 1024 * 1024,

@@ -15,7 +15,7 @@ import { assertMember, assertUnlocked, directPeer, getChat, memberCount, memberI
 import { isBlockedBetween } from '../users/service.js';
 
 const MAX_BODY = config.maxMessageLength;
-const RICH_TYPES = new Set(['card', 'poll', 'payment', 'location']);
+const RICH_TYPES = new Set(['card', 'poll', 'location']);
 
 function replyPreview(row, senderName) {
   if (!row) return null;

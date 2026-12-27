@@ -7,8 +7,8 @@ function todayKey(ts = Date.now()) {
 }
 
 /**
- * Billing-ready usage metering. Records raw events and maintains fast daily
- * rollups per provider_id without enforcing billing charges yet (Phase 5 ready).
+ * Operational usage analytics. Records raw activity events and maintains daily
+ * rollups per provider_id for capacity monitoring and traffic visibility.
  */
 export async function recordUsage(providerId, metric, { userId = null, delta = 1, meta = null } = {}) {
   if (!providerId) return;
@@ -60,7 +60,7 @@ export async function recordUsage(providerId, metric, { userId = null, delta = 1
       );
     }
   } catch (err) {
-    logger.debug({ err: err.message, providerId, metric }, 'usage metering skipped');
+    logger.debug({ err: err.message, providerId, metric }, 'usage analytics skipped');
   }
 }
 
@@ -109,14 +109,14 @@ export async function getProviderUsage(providerId, { days = 30 } = {}) {
 export async function getPlatformUsageSummary({ days = 30 } = {}) {
   const sinceDay = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   const rows = await all(
-    `SELECT p.id, p.slug, p.name, p.plan_tier,
+    `SELECT p.id, p.slug, p.name,
             COALESCE(SUM(u.messages_sent), 0) AS messages_sent,
             COALESCE(SUM(u.cross_app_messages), 0) AS cross_app_messages,
             COALESCE(SUM(u.storage_bytes), 0) AS storage_bytes,
             COALESCE(SUM(u.webhook_deliveries), 0) AS webhook_deliveries
      FROM providers p
      LEFT JOIN provider_usage_daily u ON u.provider_id = p.id AND u.day >= ?
-     GROUP BY p.id, p.slug, p.name, p.plan_tier
+     GROUP BY p.id, p.slug, p.name
      ORDER BY messages_sent DESC`,
     [sinceDay],
   );
@@ -124,7 +124,6 @@ export async function getPlatformUsageSummary({ days = 30 } = {}) {
     providerId: r.id,
     slug: r.slug,
     name: r.name,
-    planTier: r.plan_tier,
     messagesSent: Number(r.messages_sent || 0),
     crossAppMessages: Number(r.cross_app_messages || 0),
     storageBytes: Number(r.storage_bytes || 0),

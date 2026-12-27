@@ -5,7 +5,7 @@ import { api, setAccessToken } from '/shared/js/api.js';
 const FEATURES = [
   'Zero-downtime dual API key & isolated sandbox key rotation',
   'HMAC-signed outbound webhooks with circuit breaker & replay',
-  'Provider-scoped usage metering, bots, and team RBAC',
+  'Provider-scoped usage analytics, bots, and team RBAC',
   'Moderation queue strictly scoped to your own application',
 ];
 

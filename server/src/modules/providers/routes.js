@@ -50,9 +50,8 @@ portalRouter.patch(
   requireProviderOwner,
   asyncHandler(async (req, res) => {
     const input = parse(schemas.updateProvider, req.body);
-    // Providers cannot unsuspend themselves or change their own plan tier/quotas.
+    // Providers cannot unsuspend themselves or change their own platform limits.
     delete input.status;
-    delete input.planTier;
     delete input.maxConnections;
     delete input.rateLimitRpm;
     delete input.maxUploadBytes;

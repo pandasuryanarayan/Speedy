@@ -8,7 +8,7 @@ export interface SpeedyClientOptions {
 }
 
 export interface SendMessagePayload {
-  type?: 'text' | 'image' | 'file' | 'card' | 'poll' | 'payment' | 'location';
+  type?: 'text' | 'image' | 'file' | 'card' | 'poll' | 'location';
   contentType?: string;
   body?: string;
   metadata?: Record<string, unknown>;

@@ -268,7 +268,7 @@ export function createDeveloperPortal({ user, myProviders = [], onOpenSecurity, 
       h(
         'section',
         { class: 'ws-card' },
-        h('div', { class: 'ws-card-head' }, h('h3', { text: 'Application Identity & Auth' }), pill(`domain: ${p.domain}`, 'brand'), pill(`plan: ${p.planTier}`, 'neutral')),
+        h('div', { class: 'ws-card-head' }, h('h3', { text: 'Application Identity & Auth' }), pill(`domain: ${p.domain}`, 'brand')),
         h(
           'div',
           { class: 'ws-form-grid' },
@@ -642,7 +642,7 @@ const { data } = await res.json();
         h(
           'div',
           { class: 'ws-card-head' },
-          h('h3', { text: 'Provider Usage Metering' }),
+          h('h3', { text: 'Provider Usage Analytics' }),
           h(
             'div',
             { class: 'ws-card-actions' },

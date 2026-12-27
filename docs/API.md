@@ -94,7 +94,7 @@
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | `GET` | `/v1/chats/:chatId/messages?before=&after_seq=&limit=40` | Bearer | Reverse pagination (`before`) **or** reconnect catch-up (`after_seq`). |
-| `POST` | `/v1/chats/:chatId/messages` | Bearer | Sends `text`, `image`, `file`, `card`, `poll`, `payment`, or `location` with `metadata`, idempotent `clientId`, hash-chaining, and transactional outbox. |
+| `POST` | `/v1/chats/:chatId/messages` | Bearer | Sends `text`, `image`, `file`, `card`, `poll`, or `location` with `metadata`, idempotent `clientId`, hash-chaining, and transactional outbox. |
 | `GET` | `/v1/chats/:chatId/search?q=` | Bearer | Searches recent decrypted text messages. |
 | `GET` | `/v1/chats/:chatId/media?type=image\|file&limit=60` | Bearer | Lists shared gallery images or files. |
 | `POST` | `/v1/chats/:chatId/read` | Bearer | Advances `last_read_seq` and updates read receipts. |
@@ -192,7 +192,7 @@
 | `GET` | `/v1/admin/overview` | All platform roles | Network counts (`providers`, `users`, `chats`, `messages`, `openReports`, `pendingLegalRequests`, `liveConnections`). |
 | `GET` | `/v1/admin/providers` | All platform roles | Lists every registered provider. |
 | `POST` | `/v1/admin/providers` | `super_admin`, `master_admin` | Registers new provider & returns primary/sandbox API keys + webhook secret once. |
-| `PATCH` | `/v1/admin/providers/:id` | `super_admin`, `master_admin` | Updates limits, quotas, `status` (`active`/`suspended`), `planTier`, `crossProviderEnabled`. |
+| `PATCH` | `/v1/admin/providers/:id` | `super_admin`, `master_admin` | Updates limits, quotas, `status` (`active`/`suspended`), `crossProviderEnabled`. |
 | `POST` | `/v1/admin/providers/:id/disconnect` | `super_admin`, `master_admin` | Kill-switch: instantly drops all live WebSockets for that provider. |
 | `GET` | `/v1/admin/users?q=&providerId=` | `master_admin`, `super_admin`, `platform_support` | Lists/filters users globally. |
 | `POST` | `/v1/admin/users/:id/disable` | `super_admin`, `master_admin` | Global ban/unban + revokes sessions & drops sockets. |

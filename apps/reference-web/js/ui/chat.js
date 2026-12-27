@@ -248,16 +248,6 @@ export function createChatPane(handlers) {
         ...opts.map((opt) => h('div', { class: 'rich-poll-opt', text: String(opt) })),
       );
     }
-    if (message.type === 'payment') {
-      return h(
-        'div',
-        { class: 'rich-card' },
-        h('span', { class: 'rich-card-type', text: 'Payment Card' }),
-        h('div', { class: 'rich-amount', text: `${meta.currency || 'INR'} ${meta.amount ?? ''}` }),
-        meta.reference ? h('div', { class: 'rich-card-sub', text: `Ref: ${meta.reference}` }) : null,
-        message.body ? h('div', { class: 'rich-card-sub', text: message.body }) : null,
-      );
-    }
     if (message.type === 'location') {
       return h(
         'div',
@@ -312,7 +302,7 @@ export function createChatPane(handlers) {
         ),
       );
       if (message.body) parts.push(h('span', { text: message.body }));
-    } else if (['card', 'poll', 'payment', 'location'].includes(message.type)) {
+    } else if (['card', 'poll', 'location'].includes(message.type)) {
       parts.push(richCardNode(message));
     } else {
       parts.push(textWithMentions(message, state));
@@ -651,7 +641,7 @@ export function createChatPane(handlers) {
         'div',
         { class: 'composer-row' },
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Attach a file', title: 'Attach', html: icon('clip'), onclick: () => fileInput.click() }),
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Send rich card', title: 'Rich message (poll, payment, location, card)', html: icon('zap'), onclick: () => handlers.onOpenRichMessage?.() }),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Send rich card', title: 'Rich message (poll, location, card)', html: icon('zap'), onclick: () => handlers.onOpenRichMessage?.() }),
         textarea,
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Emoji', title: 'Emoji', html: icon('smile'), onclick: () => emojiBar.classList.toggle('hidden') }),
         h('button', { type: 'submit', class: 'send-btn', 'aria-label': 'Send message', html: icon('send') }),

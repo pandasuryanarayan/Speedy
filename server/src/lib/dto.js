@@ -31,7 +31,6 @@ export function toProviderDTO(row, { includeSecrets = false } = {}) {
     domain: row.domain,
     authMode: row.auth_mode,
     status: row.status,
-    planTier: row.plan_tier,
     apiKeyPrefix: row.api_key_prefix ?? null,
     isSandbox: Boolean(row.is_sandbox),
     allowedOrigins: safeJson(row.allowed_origins, []),

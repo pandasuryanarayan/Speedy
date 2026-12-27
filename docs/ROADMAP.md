@@ -21,15 +21,14 @@ All 5 core architectural phases are implemented in the repository.
   - `@speedy-chat/sdk` headless JS/TS SDK (`packages/sdk-js/`) + Flutter/Kotlin/Swift parity specs (`packages/sdks/`).
   - Pluggable encrypted local / S3-compatible SigV4 storage with presigned upload URLs.
   - Per-provider VAPID push config & full Developer Portal API (`/v1/portal/*`) with webhook inspector/replay.
-- **Phase 5 — Billing-Ready Metering, Calls, Bots & Production Stack**
-  - Daily usage rollups (`provider_usage_daily`, `usage_events`) ready to connect Stripe/Razorpay later.
+- **Phase 5 — Operational Usage Analytics, Calls, Bots & Production Stack**
+  - Daily operational usage rollups (`provider_usage_daily`, `usage_events`) for traffic monitoring and capacity planning.
   - WebRTC audio/video call signaling + coturn HMAC ICE credentials.
   - First-class `bot` accounts with `message:stream` live chunks & heuristic phishing link checks.
   - Production `docker-compose.prod.yml` with PostgreSQL 16 + Redis 7 + Caddy.
 
 ## Future Enhancements (Post-2.0)
 
-- Connect Stripe / Razorpay billing webhooks to `provider_usage_daily`.
 - Native published Flutter, Kotlin, and Swift SDK repositories implementing `packages/sdks/README.md`.
 - Optional client-side E2EE mode (Signal X3DH/Double Ratchet & MLS for groups) for providers that opt out of server-readable moderation.
 - OpenTelemetry / Prometheus metrics exporter and automated real-time translation adapters.

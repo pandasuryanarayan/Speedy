@@ -641,7 +641,6 @@ export function richMessageModal() {
       'select',
       { class: 'select-input' },
       h('option', { value: 'poll', text: 'Poll' }),
-      h('option', { value: 'payment', text: 'Payment Card' }),
       h('option', { value: 'location', text: 'Location Pin' }),
       h('option', { value: 'card', text: 'Structured Card' }),
     );
@@ -660,19 +659,6 @@ export function richMessageModal() {
         fieldsEl.replaceChildren(
           h('label', { class: 'field' }, h('span', { text: 'Question' }), inputs.question),
           h('label', { class: 'field' }, h('span', { text: 'Options (one per line)' }), inputs.options),
-        );
-      } else if (t === 'payment') {
-        inputs = {
-          amount: h('input', { class: 'input', type: 'number', placeholder: '500' }),
-          currency: h('input', { class: 'input', value: 'INR', maxlength: '6' }),
-          reference: h('input', { class: 'input', placeholder: 'TXN-2026-01' }),
-          note: h('input', { class: 'input', placeholder: 'Optional note' }),
-        };
-        fieldsEl.replaceChildren(
-          h('label', { class: 'field' }, h('span', { text: 'Amount' }), inputs.amount),
-          h('label', { class: 'field' }, h('span', { text: 'Currency' }), inputs.currency),
-          h('label', { class: 'field' }, h('span', { text: 'Reference' }), inputs.reference),
-          h('label', { class: 'field' }, h('span', { text: 'Note' }), inputs.note),
         );
       } else if (t === 'location') {
         inputs = {
@@ -712,13 +698,6 @@ export function richMessageModal() {
           return;
         }
         finish({ type: 'poll', body: question, metadata: { question, options } });
-      } else if (t === 'payment') {
-        const amount = Number(inputs.amount.value);
-        if (!Number.isFinite(amount) || amount <= 0) {
-          errEl.textContent = 'Enter a valid amount.';
-          return;
-        }
-        finish({ type: 'payment', body: inputs.note.value.trim(), metadata: { amount, currency: inputs.currency.value.trim() || 'INR', reference: inputs.reference.value.trim() || undefined } });
       } else if (t === 'location') {
         const lat = Number(inputs.lat.value);
         const lng = Number(inputs.lng.value);

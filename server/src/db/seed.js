@@ -24,7 +24,6 @@ export async function seed({ quiet = false } = {}) {
     name: 'App A Chat',
     domain: 'appa.chat',
     authMode: 'hosted',
-    planTier: 'pro',
     crossProviderEnabled: true,
     allowedOrigins: [config.publicOrigin],
   });
@@ -33,7 +32,6 @@ export async function seed({ quiet = false } = {}) {
     name: 'App B Messenger',
     domain: 'appb.chat',
     authMode: 'byoa',
-    planTier: 'pro',
     crossProviderEnabled: true,
     allowedOrigins: [config.publicOrigin],
   });

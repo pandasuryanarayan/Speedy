@@ -36,19 +36,18 @@ export async function createProvider(input, actor = {}) {
 
   await run(
     `INSERT INTO providers (
-       id, slug, name, domain, auth_mode, status, plan_tier,
+       id, slug, name, domain, auth_mode, status,
        api_key_primary_hash, api_key_secondary_hash, api_key_prefix, sandbox_key_hash,
        is_sandbox, allowed_origins, webhook_url, webhook_secret,
        max_connections, rate_limit_rpm, max_upload_bytes, max_group_members,
        cross_provider_enabled, feature_flags, push_config, retention_days, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, 'active', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?, ?)`,
     [
       id,
       input.slug,
       input.name,
       input.domain,
       input.authMode || 'hosted',
-      input.planTier || 'standard',
       primary.hash,
       primary.prefix,
       sandbox.hash,
@@ -113,7 +112,6 @@ export async function updateProvider(providerId, input, actor = {}) {
     name: ['name', input.name],
     authMode: ['auth_mode', input.authMode],
     status: ['status', input.status],
-    planTier: ['plan_tier', input.planTier],
     webhookUrl: ['webhook_url', input.webhookUrl],
     maxConnections: ['max_connections', input.maxConnections],
     rateLimitRpm: ['rate_limit_rpm', input.rateLimitRpm],
@@ -249,7 +247,6 @@ export async function listMyProviders(user) {
       domain: r.domain,
       authMode: r.auth_mode,
       status: r.status,
-      planTier: r.plan_tier,
       role: 'platform_override',
     }));
   }
@@ -269,7 +266,6 @@ export async function listMyProviders(user) {
     domain: r.domain,
     authMode: r.auth_mode,
     status: r.status,
-    planTier: r.plan_tier,
     role: r.member_role,
   }));
 }

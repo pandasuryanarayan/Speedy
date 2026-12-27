@@ -9,7 +9,7 @@
  * - 4-layer RBAC + Kill-switches (freeze chat, suspend provider)
  * - Dual-Control Chain of Custody (master_admin -> super_admin) + Ed25519 + WORM
  * - Headless JS/TS SDK (@speedy-chat/sdk) + S3 SigV4 presigning
- * - Usage metering + WebRTC ICE/calls + streaming bots + safety link checks
+ * - Usage analytics + WebRTC ICE/calls + streaming bots + safety link checks
  */
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -302,18 +302,25 @@ test('Phase 3: Cross-app lookup, message request consent gate, outbox, hash chai
   assert.equal(hist.length, 1);
   assert.equal(hist[0].change_type, 'edit');
 
-  // Bob accepts message request and replies with structured payment card
+  // Bob accepts message request and replies with a structured card (payment type removed)
   const acc = await api(`/v1/chats/${crossChatId}/accept`, { method: 'POST', token: bobBToken });
   assert.equal(acc.status, 200);
   assert.equal(acc.data.consentStatus, 'accepted');
 
+  const rejectedPay = await api(`/v1/chats/${crossChatId}/messages`, {
+    method: 'POST',
+    token: bobBToken,
+    body: { type: 'payment', body: 'Removed type', metadata: { amount: 100 } },
+  });
+  assert.equal(rejectedPay.status, 422);
+
   const msg2 = await api(`/v1/chats/${crossChatId}/messages`, {
     method: 'POST',
     token: bobBToken,
-    body: { type: 'payment', body: 'Payment request', metadata: { amountInr: 500, paymentRef: 'TXN123' } },
+    body: { type: 'card', body: 'Order update', metadata: { title: 'Dispatch #123', subtitle: 'Confirmed' } },
   });
   assert.equal(msg2.status, 201);
-  assert.equal(msg2.data.message.metadata.amountInr, 500);
+  assert.equal(msg2.data.message.metadata.title, 'Dispatch #123');
   assert.equal(msg2.data.message.prevHash, msg1.data.message.messageHash);
 
   // Hash-chain integrity check passes without exposing plaintext
@@ -483,7 +490,7 @@ test('Phase 4 & 5: Headless JS SDK, channels, bots, WebRTC calls, safety check, 
   });
   assert.equal(botMsg.status, 201);
 
-  // Usage metering rollup
+  // Usage analytics rollup
   const usageRes = await api(`/v1/portal/providers/${appA.provider.id}/usage`, { token: aliceAToken });
   assert.equal(usageRes.status, 200);
   assert.ok(usageRes.data.totals.messagesSent >= 1);
@@ -499,6 +506,7 @@ test('Admin & Developer Portal API contracts, metadata-only chats, pushMeta & de
   assert.equal(appAPublic.domain, 'appa.chat');
   assert.equal('apiKeyPrefix' in appAPublic, false);
   assert.equal('webhookSecret' in appAPublic, false);
+  assert.equal('planTier' in appAPublic, false);
 
   // 2. my-providers returns platform_override for super_admin and scoped role for provider_owner
   const superMine = await api('/v1/portal/my-providers', { token: superToken });
@@ -511,6 +519,7 @@ test('Admin & Developer Portal API contracts, metadata-only chats, pushMeta & de
   assert.equal(aliceMine.data.providers.length, 1);
   assert.equal(aliceMine.data.providers[0].id, appA.provider.id);
   assert.equal(aliceMine.data.providers[0].role, 'provider_owner');
+  assert.equal('planTier' in aliceMine.data.providers[0], false);
 
   // 3. Sandbox key rotation returns sk_test_... once
   const rotSb = await api(`/v1/portal/providers/${appA.provider.id}/sandbox-key/rotate`, {

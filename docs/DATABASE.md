@@ -54,7 +54,7 @@ PG_SSL=true
 | `worm_archives` | Write-once archive index | `id`, `resource_type`, `resource_id`, `sha256`, `signature`, `storage_key` |
 | `outbox_events` | Transactional Outbox queue | `id`, `event_type`, `provider_id`, `chat_id`, `payload`, `status`, `attempts`, `next_retry_at` |
 | `webhook_deliveries` | Outbound webhook DLQ & inspector | `id`, `provider_id`, `event_id`, `event_type`, `url`, `status`, `attempts`, `last_status_code`, `last_error` |
-| `provider_usage_daily` | Billing-ready daily rollups | `(provider_id, day)`, `active_users`, `messages_sent`, `cross_app_messages`, `storage_bytes`, `webhook_deliveries` |
+| `provider_usage_daily` | Daily operational usage rollups | `(provider_id, day)`, `active_users`, `messages_sent`, `cross_app_messages`, `storage_bytes`, `webhook_deliveries` |
 | `usage_events` | Raw metered event stream | `id`, `provider_id`, `user_id`, `metric`, `delta`, `meta`, `created_at` |
 | `call_sessions` | WebRTC audio/video sessions | `id`, `chat_id`, `initiator_id`, `call_type`, `status`, `started_at`, `ended_at` |
 | `bot_configs` | First-class bot configuration | `user_id`, `provider_id`, `webhook_url`, `api_key_hash`, `streaming`, `description` |

@@ -51,7 +51,6 @@ function previewOf(chatRow) {
   if (chatRow.last_type === 'file') return 'Attachment';
   if (chatRow.last_type === 'system') return chatRow.last_seq === 1 ? 'Created' : 'System message';
   if (chatRow.last_type === 'poll') return 'Poll';
-  if (chatRow.last_type === 'payment') return 'Payment card';
   if (chatRow.last_type === 'location') return 'Location';
   if (chatRow.last_type === 'card') return 'Card';
   try {

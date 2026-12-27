@@ -217,7 +217,6 @@ export const SQLITE_MIGRATIONS = [
     domain                 TEXT NOT NULL UNIQUE,
     auth_mode              TEXT NOT NULL DEFAULT 'hosted' CHECK (auth_mode IN ('hosted', 'byoa')),
     status                 TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
-    plan_tier              TEXT NOT NULL DEFAULT 'standard',
     api_key_primary_hash   TEXT,
     api_key_secondary_hash TEXT,
     api_key_prefix         TEXT,
@@ -241,12 +240,12 @@ export const SQLITE_MIGRATIONS = [
   );
 
   INSERT INTO providers (
-    id, slug, name, domain, auth_mode, status, plan_tier,
+    id, slug, name, domain, auth_mode, status,
     allowed_origins, cross_provider_enabled, feature_flags, push_config,
     created_at, updated_at
   ) VALUES (
     '${DEFAULT_PROVIDER_ID}', '${DEFAULT_PROVIDER_SLUG}', 'Speedy Default', '${DEFAULT_PROVIDER_DOMAIN}',
-    'hosted', 'active', 'platform', '[]', 1,
+    'hosted', 'active', '[]', 1,
     '{"groups":true,"channels":true,"reactions":true,"attachments":true,"calls":true,"bots":true,"crossProvider":true}',
     '{}',
     CAST(strftime('%s','now') AS INTEGER) * 1000,
@@ -521,7 +520,7 @@ export const SQLITE_MIGRATIONS = [
   );
   CREATE INDEX idx_worm_archives_resource ON worm_archives(resource_type, resource_id);
   `,
-  // 10 - Phase 4 & 5: usage metering, call sessions, bot metadata
+  // 10 - Phase 4 & 5: usage analytics, call sessions, bot metadata
   `
   CREATE TABLE provider_usage_daily (
     provider_id        TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,

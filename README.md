@@ -89,7 +89,7 @@ flowchart LR
 | 🛡️ | **[Security Model](docs/SECURITY.md)** | Threat model, cryptography, CSRF/CORS, rate limits, SSRF, and operational controls |
 | 🧱 | **[Security Layers & Power Matrix](docs/SECURITY_LAYERS.md)** | 6-layer concentric defense diagram, exact role power/prohibition matrix, cross-provider delivery trust flow |
 | 🐳 | **[Deployment Guide](docs/DEPLOY.md)** | Docker Compose (Postgres 16 + Redis 7 + Caddy), S3/WORM, Ed25519 keys, backups |
-| 🗺️ | **[Roadmap](docs/ROADMAP.md)** | Completed Phases 1–5 and post-2.0 enhancements (billing, E2EE, native mobile SDKs) |
+| 🗺️ | **[Roadmap](docs/ROADMAP.md)** | Completed Phases 1–5 and post-2.0 enhancements (E2EE, native mobile SDKs) |
 
 ---
 
@@ -101,7 +101,7 @@ flowchart LR
 - 🔑 **Hosted Auth (Default) + Optional BYOA:** Built-in username/password + TOTP MFA scoped per provider, plus `POST /v1/auth/token-exchange` for apps with their own login systems.
 - ⚖️ **Dual-Control Chain of Custody:** `super_admin` has full operational control, while decrypting chats and exporting Ed25519-signed court evidence bundles requires a time-bound grant approved by `master_admin` (with MFA).
 - 📬 **Reliable Messaging:** Gap-free `seq`, `after_seq` catch-up sync, idempotent `clientId`, **Transactional Outbox**, HMAC-signed webhooks with circuit breaker & DLQ, jittered reconnects, debounced typing.
-- 🤖 **Rich Platform Features:** Broadcast channels (`subscriber` read-only), structured message types (`card`, `poll`, `payment`, `location`), WebRTC audio/video signaling + TURN, first-class streaming `bot` accounts, per-provider VAPID push keys, and billing-ready usage metering.
+- 🤖 **Rich Platform Features:** Broadcast channels (`subscriber` read-only), structured message types (`card`, `poll`, `location`), WebRTC audio/video signaling + TURN, first-class streaming `bot` accounts, per-provider VAPID push keys, and operational usage analytics.
 
 ---
 

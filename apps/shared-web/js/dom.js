@@ -84,7 +84,6 @@ const ICONS = {
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 3v5M9 13h.01M15 13h.01M9.5 16.5h5"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16.5l9 5 9-5"/>',
   megaphone: '<path d="m3 11 13-5v12L3 13v-2Z"/><path d="M16 9a3 3 0 0 1 0 6M7 13.5v4.5a1.5 1.5 0 0 0 3 0v-3.5"/>',
-  creditCard: '<rect x="2.5" y="5" width="19" height="14" rx="2.4"/><path d="M2.5 10h19"/>',
   mapPin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   barChart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>',
